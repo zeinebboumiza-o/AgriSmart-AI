@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="AgriSmart AI">
+  <circle cx="50" cy="50" r="48" fill="#2E7D32"/>
+  <path d="M50 22C71 24 79 45 72 64 66 76 48 80 33 73 26 57 31 34 50 22Z" fill="#fff"/>
+  <path d="M36 74 68 28" stroke="#2E7D32" stroke-width="5" stroke-linecap="round"/>
+  <path d="M45 55H56M55 44H62M51 64H44" stroke="#2E7D32" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M62 44V36" stroke="#2E7D32" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="42" cy="55" r="4.6" fill="#F9A825"/>
+  <circle cx="64" cy="44" r="4.6" fill="#F9A825"/>
+  <circle cx="53" cy="64" r="4.6" fill="#F9A825"/>
+</svg>
