@@ -13,6 +13,8 @@ $parent = [
     'expert_request' => 'expert_requests', 'agri_farmer' => 'agri_data',
     'user_show' => 'users', 'user_create' => 'users', 'user_edit' => 'users',
     'admin_exploitation' => 'admin_exploitations', 'admin_consultation' => 'admin_consultations',
+    'observation_show' => 'observations', 'observation_create' => 'observations', 'observation_edit' => 'observations',
+    'expert_observation' => 'expert_observations', 'conseil_edit' => 'expert_observations', 'admin_observation' => 'admin_observations', 'admin_observation_create' => 'admin_observations', 'admin_observation_edit' => 'admin_observations', 'admin_conseil_edit' => 'admin_observations',
 ][$activeAction] ?? $activeAction;
 $search = ['admin' => ['users', 'Rechercher un utilisateur, un e-mail…'], 'specialist' => ['expert_requests', 'Rechercher une demande…']][$space] ?? null;
 ?><!DOCTYPE html>

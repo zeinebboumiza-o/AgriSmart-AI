@@ -145,6 +145,29 @@ abstract class BaseController
 
     protected function navBadges(): array
     {
+        return $this->navBadgesConsultations() + $this->navBadgesSante();
+    }
+
+    private function navBadgesSante(): array
+    {
+        $role = $_SESSION['role'] ?? '';
+        try {
+            if ($role === 'specialiste' || $role === 'admin') {
+                $n = (int) $this->db->query("SELECT COUNT(*) FROM observations WHERE statut = 'ouverte'")->fetchColumn();
+                return [$role === 'admin' ? 'admin_observations' : 'expert_observations' => $n];
+            }
+            if ($role === 'agriculteur') {
+                $st = $this->db->prepare("SELECT COUNT(*) FROM observations WHERE user_id = :u AND statut = 'conseillee'");
+                $st->execute(['u' => self::currentUserId()]);
+                return ['observations' => (int) $st->fetchColumn()];
+            }
+        } catch (PDOException $e) {
+        }
+        return [];
+    }
+
+    private function navBadgesConsultations(): array
+    {
         $role = $_SESSION['role'] ?? '';
         try {
             if ($role === 'admin') {

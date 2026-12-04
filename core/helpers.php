@@ -306,3 +306,39 @@ function lp_mark(): string
         . '<path d="M16 16C16 9.5 11.6 6 4.5 6c0 6.6 4.6 10 11.5 10Z" fill="#c8f25a"/>'
         . '<path d="M16 14.5C16 8.8 20 5.5 27 5.5c0 6-4.2 9-11 9Z" fill="#9ad63a"/></svg>';
 }
+
+function observation_statut_label(string $s): string
+{
+    return ['ouverte' => 'Ouverte', 'conseillee' => 'Conseillée', 'resolue' => 'Résolue'][$s] ?? $s;
+}
+
+function observation_statut_badge(string $s): string
+{
+    return ['ouverte' => 'warn', 'conseillee' => 'info', 'resolue' => 'ok'][$s] ?? 'mute';
+}
+
+function symptomes_labels(?string $codes): array
+{
+    $liste = class_exists('Observation') ? Observation::SYMPTOMES : [];
+    $out = [];
+    foreach (array_filter(explode(',', (string) $codes)) as $c) {
+        $out[] = $liste[$c] ?? $c;
+    }
+    return $out;
+}
+
+function conseil_type_label(string $t): string
+{
+    return class_exists('Conseil') ? (Conseil::TYPES[$t] ?? $t) : $t;
+}
+
+function efficacite_badge(?string $e): string
+{
+    return ['efficace' => 'ok', 'partiel' => 'warn', 'inefficace' => 'danger'][$e] ?? 'mute';
+}
+
+function full_name(?string $prenom, ?string $nom, ?string $username = ''): string
+{
+    $n = trim(($prenom ?? '') . ' ' . ($nom ?? ''));
+    return $n !== '' ? $n : (string) $username;
+}
