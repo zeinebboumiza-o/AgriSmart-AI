@@ -11,6 +11,8 @@ Cahier des charges complet : `docs/CAHIER_DES_CHARGES.md`.
    (Optionnel : `database/seed_demo_roles.sql` ajoute 2 exploitations à « karim » et le profil du spécialiste.)
    **Base déjà installée avant cette mise à jour ?** Exécuter seulement `database/upgrade_roles.sql` (idempotent).
    **Base installée avant la refonte UI ?** Exécuter aussi `database/upgrade_redesign.sql` (idempotent, ajoute la table `consultations`).
+   **Module « Suivi de la santé des cultures »** : base déjà installée → exécuter `database/upgrade_sante.sql` (remplace l'ancienne table `conseils`) ;
+   puis, pour la démo, `database/seed_demo_sante.sql` (parcelles, cultures, observations et conseils de « karim »).
 4. Ouvrir http://localhost/AgriSmartAI_FINAL/index.php
    (si MySQL a un mot de passe : le renseigner dans `config/parametres.php`).
 
@@ -18,6 +20,11 @@ Cahier des charges complet : `docs/CAHIER_DES_CHARGES.md`.
 Nouvelle direction artistique commune, connexion **par profil** (Agriculteur / Expert / Administrateur, rôle vérifié en base),
 inscription expert soumise à validation, espaces Admin et Expert à barre latérale, espace Agriculteur horizontal,
 module **Demandes & consultations**. Détail complet, fichier par fichier : `docs/REFONTE_UI.md`.
+
+## Module « Suivi de la santé des cultures » (Observation 1—N Conseil)
+CRUD des observations (agriculteur, Front Office) et des conseils (expert), supervision et modération (admin, Back Office),
+validation JS + PHP, règles métier R1 à R15, et métier avancé **suivi de l'efficacité des conseils** (retour de l'agriculteur,
+réouverture automatique, taux d'efficacité, badge « conseil éprouvé »). Détail complet : `docs/MODULE_SANTE.md`.
 
 ## Comptes de démonstration (mot de passe : `AgriSmart@2026`)
 Sur la page de connexion, choisir le profil correspondant au compte.
@@ -32,6 +39,7 @@ Sur la page de connexion, choisir le profil correspondant au compte.
 - `bash tests/run_tests.sh` : 34 contrôles (authentification, rôles, CSRF, injection SQL, XSS, sessions, reset de mot de passe, anti brute-force).
 - `bash tests/run_tests_m1.sh` : 68 contrôles de la gestion des utilisateurs (CRUD, profil, recherche, pagination, activation, garde-fous).
 - `bash tests/run_tests_roles.sh` : 72 contrôles des fonctions agriculteur et spécialiste (accès par rôle, CRUD exploitations, anti-IDOR, notifications, annuaire, profil pro, données agricoles).
+- `bash tests/run_tests_sante.sh` : module santé des cultures (CRUD Observation et Conseil, validation, règles R1-R15, retour et efficacité, Back Office).
 - `bash tests/run_tests_redesign.sh` : 92 contrôles de la refonte (profil à la connexion, inscription expert, cloisonnement des espaces, consultations, back office).
 Prérequis PHP : 8.1+ avec `pdo_mysql`.
 
