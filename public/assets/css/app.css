@@ -669,3 +669,29 @@ body.app{background-color:#f6f1e6;background-image:repeating-radial-gradient(cir
 .main{background:transparent}
 .topnav{background:rgba(246,241,230,.86)}.topbar{background:rgba(246,241,230,.86)}
 .card,.kpi,.stat{background:#fbf8f2;border-color:#e6dfcf}
+
+.sym-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
+.sym-grid label.check{border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer;transition:border-color .2s,background .2s}
+.sym-grid label.check:hover{border-color:var(--forest-600)}
+.sym-grid label.check:has(input:checked){border-color:var(--forest-600);background:var(--mint-50)}
+.sym-group.invalid .sym-grid label.check{border-color:var(--red)}
+.sym-tags{display:flex;flex-wrap:wrap;gap:6px}
+.sym-tag{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--mint-50);color:var(--forest-700);font-size:12.5px;font-weight:600}
+.obs-photo{display:block;max-width:100%;max-height:340px;border-radius:14px;border:1px solid var(--line);object-fit:cover}
+.obs-photo-sm{width:56px;height:56px;border-radius:10px;object-fit:cover;border:1px solid var(--line)}
+.conseil{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:#fff}
+.conseil + .conseil{margin-top:12px}
+.conseil-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.conseil-head b{display:block}.conseil-head small{color:var(--muted)}
+.conseil-body{white-space:pre-line;line-height:1.55}
+.conseil-retour{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--cream);border:1px dashed var(--line-2);font-size:13.5px}
+.conseil-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.retour-form{margin-top:12px;padding:14px;border-radius:12px;background:var(--mint-50)}
+.retour-form .radio-row{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 10px}
+.retour-form[data-applique="0"] .if-applique,.retour-form:not([data-applique]) .if-applique{display:none}
+.rate{display:flex;align-items:center;gap:8px;min-width:96px}
+.dash > section,.dash > aside,.dash .stack > *{min-width:0}
+.rate-bar{flex:1;height:8px;border-radius:99px;background:#eef0ec;overflow:hidden}
+.rate-bar span{display:block;height:100%;border-radius:99px;background:var(--forest-600)}
+.counter{float:right;font-size:12px;color:var(--muted)}
+.counter.over{color:var(--red)}

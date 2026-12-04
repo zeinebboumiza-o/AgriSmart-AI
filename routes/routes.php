@@ -56,4 +56,30 @@ return [
     'admin_broadcast'      => ['AdminC', 'broadcast',     'role:admin'],
     'admin_reports'        => ['AdminC', 'reports',       'role:admin'],
     'admin_settings'       => ['AdminC', 'settings',      'perm:settings.manage'],
+
+    'observations'        => ['ObservationC', 'index',  'role:agriculteur'],
+    'observation_show'    => ['ObservationC', 'show',   'role:agriculteur'],
+    'observation_create'  => ['ObservationC', 'create', 'role:agriculteur'],
+    'observation_edit'    => ['ObservationC', 'edit',   'role:agriculteur'],
+    'observation_delete'  => ['ObservationC', 'delete', 'role:agriculteur'],
+    'conseil_retour'      => ['ConseilC',     'retour', 'role:agriculteur'],
+
+    'expert_observations' => ['ObservationC', 'expertIndex', 'role:specialiste'],
+    'expert_observation'  => ['ObservationC', 'expertShow',  'role:specialiste'],
+    'conseil_create'      => ['ConseilC',     'create',      'role:specialiste'],
+    'conseil_edit'        => ['ConseilC',     'edit',        'role:specialiste'],
+    'conseil_delete'      => ['ConseilC',     'delete',      'role:specialiste'],
+    'expert_efficacite'   => ['ConseilC',     'expertStats', 'role:specialiste'],
+
+    'admin_observations'       => ['ObservationC', 'adminIndex',  'role:admin'],
+    'admin_observation'        => ['ObservationC', 'adminShow',   'role:admin'],
+    'admin_observation_create' => ['ObservationC', 'adminCreate', 'role:admin'],
+    'admin_observation_edit'   => ['ObservationC', 'adminEdit',   'role:admin'],
+    'admin_observation_delete' => ['ObservationC', 'adminDelete', 'role:admin'],
+    'admin_conseil_create'     => ['ConseilC',     'adminCreate', 'role:admin'],
+    'admin_conseil_edit'       => ['ConseilC',     'adminEdit',   'role:admin'],
+    'admin_conseil_delete'     => ['ConseilC',     'adminDelete', 'role:admin'],
+    'admin_sante_stats'        => ['ConseilC',     'stats',       'role:admin'],
+
+    'observation_photo'   => ['ObservationC', 'photo', 'auth'],
 ];

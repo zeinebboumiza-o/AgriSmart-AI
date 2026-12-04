@@ -231,15 +231,36 @@ CREATE TABLE IF NOT EXISTS diagnostic_maladies (
   FOREIGN KEY (maladie_id) REFERENCES maladies(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS observations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  date_observation DATE NOT NULL,
+  description TEXT NOT NULL,
+  photo VARCHAR(255) NULL,
+  symptomes VARCHAR(255) NOT NULL,
+  statut ENUM('ouverte','conseillee','resolue') NOT NULL DEFAULT 'ouverte',
+  parcelle_culture_id INT NOT NULL,
+  user_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (parcelle_culture_id) REFERENCES parcelle_cultures(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_obs_jour (parcelle_culture_id, date_observation),
+  INDEX idx_obs_user (user_id), INDEX idx_obs_statut (statut)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS conseils (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  diagnostic_id INT NOT NULL,
-  specialiste_id INT NOT NULL,
-  type ENUM('conseil','recommandation','correction') NOT NULL DEFAULT 'conseil',
-  texte TEXT NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (diagnostic_id) REFERENCES diagnostics(id) ON DELETE CASCADE,
-  FOREIGN KEY (specialiste_id) REFERENCES users(id) ON DELETE CASCADE
+  contenu TEXT NOT NULL,
+  date_conseil DATETIME NOT NULL,
+  type_conseil ENUM('traitement','prevention','irrigation','fertilisation','surveillance') NOT NULL,
+  observation_id INT NOT NULL,
+  user_id INT NOT NULL,
+  applique TINYINT(1) NULL,
+  efficacite ENUM('efficace','partiel','inefficace') NULL,
+  commentaire_retour VARCHAR(500) NULL,
+  date_retour DATETIME NULL,
+  FOREIGN KEY (observation_id) REFERENCES observations(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_cons_obs (observation_id), INDEX idx_cons_user (user_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS scenarios (
