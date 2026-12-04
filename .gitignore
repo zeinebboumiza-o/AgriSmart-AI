@@ -1,0 +1,14 @@
+# Fichiers produits par l'application (jamais versionnés)
+storage/logs/*
+!storage/logs/.gitkeep
+uploads/diagnostics/*
+!uploads/diagnostics/.gitkeep
+uploads/observations/*
+!uploads/observations/.htaccess
+
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
