@@ -82,4 +82,24 @@ return [
     'admin_sante_stats'        => ['ConseilC',     'stats',       'role:admin'],
 
     'observation_photo'   => ['ObservationC', 'photo', 'auth'],
+
+    // Module M2 « Parcelles, cultures & irrigation » (Hamza Dridi) : Parcelle ↔ ParcelleCulture ↔ Culture
+    'parcelles'                => ['ParcelleC', 'index', 'perm:parcelles.manage_own'],
+    'parcelle_show'            => ['ParcelleC', 'show', 'perm:parcelles.manage_own'],
+    'parcelle_create'          => ['ParcelleC', 'create', 'perm:parcelles.manage_own'],
+    'parcelle_edit'            => ['ParcelleC', 'edit', 'perm:parcelles.manage_own'],
+    'parcelle_delete'          => ['ParcelleC', 'delete', 'perm:parcelles.manage_own'],
+    'parcelle_culture_add'     => ['ParcelleC', 'cultureAdd', 'perm:parcelles.manage_own'],
+    'parcelle_culture_edit'    => ['ParcelleC', 'cultureEdit', 'perm:parcelles.manage_own'],
+    'parcelle_culture_delete'  => ['ParcelleC', 'cultureDelete', 'perm:parcelles.manage_own'],
+
+    'irrigations'              => ['IrrigationC', 'index', 'perm:irrigation.manage_own'],
+    'irrigation_create'        => ['IrrigationC', 'create', 'perm:irrigation.manage_own'],
+    'irrigation_edit'          => ['IrrigationC', 'edit', 'perm:irrigation.manage_own'],
+    'irrigation_delete'        => ['IrrigationC', 'delete', 'perm:irrigation.manage_own'],
+
+    'cultures_admin'           => ['CultureC', 'index', 'perm:cultures.catalog.manage'],
+    'culture_create'           => ['CultureC', 'create', 'perm:cultures.catalog.manage'],
+    'culture_edit'             => ['CultureC', 'edit', 'perm:cultures.catalog.manage'],
+    'culture_delete'           => ['CultureC', 'delete', 'perm:cultures.catalog.manage'],
 ];

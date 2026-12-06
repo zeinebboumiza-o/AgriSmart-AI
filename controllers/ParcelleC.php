@@ -1,0 +1,335 @@
+<?php
+require_once __DIR__ . '/../core/BaseController.php';
+require_once __DIR__ . '/../models/Parcelle.php';
+require_once __DIR__ . '/../models/Culture.php';
+require_once __DIR__ . '/../models/ParcelleCulture.php';
+require_once __DIR__ . '/../models/Irrigation.php';
+
+/** Module M2 : parcelles de l'agriculteur et association Parcelle ↔ ParcelleCulture ↔ Culture. */
+class ParcelleC extends BaseController
+{
+    private const PER = 10;
+    private const SELECT = 'SELECT p.*, e.nom AS exploitation_nom,
+        (SELECT COUNT(*) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\') AS nb_cultures,
+        (SELECT COALESCE(SUM(pc.surface_ha),0) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\') AS surface_cultivee
+        FROM parcelles p JOIN exploitations e ON e.id = p.exploitation_id';
+
+    /* ---------- Parcelles ---------- */
+
+    public function index(): void
+    {
+        $q = is_string($_GET['q'] ?? null) ? substr(trim($_GET['q']), 0, 100) : '';
+        $statut = is_string($_GET['statut'] ?? null) && isset(Parcelle::STATUTS[$_GET['statut']]) ? $_GET['statut'] : '';
+        $c = ['e.user_id = :u'];
+        $p = ['u' => self::currentUserId()];
+        if ($q !== '') {
+            $c[] = 'p.nom LIKE :q';
+            $p['q'] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+        }
+        if ($statut !== '') {
+            $c[] = 'p.statut = :s';
+            $p['s'] = $statut;
+        }
+        $where = 'WHERE ' . implode(' AND ', $c);
+        $st = $this->db->prepare("SELECT COUNT(*) FROM parcelles p JOIN exploitations e ON e.id = p.exploitation_id $where");
+        $st->execute($p);
+        $total = (int) $st->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PER));
+        $page = min(max(1, (int) ($_GET['page'] ?? 1)), $pages);
+        $st = $this->db->prepare(self::SELECT . " $where ORDER BY p.nom ASC LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER));
+        $st->execute($p);
+        $this->render('parcelles/index', [
+            'title' => 'Mes parcelles', 'space' => 'farmer',
+            'items' => array_map(fn(array $r) => Parcelle::fromArray($r), $st->fetchAll()),
+            'total' => $total, 'page' => $page, 'pages' => $pages,
+            'q' => $q, 'statut' => $statut, 'query' => array_filter(['q' => $q, 'statut' => $statut]),
+        ], 'app');
+    }
+
+    public function show(): void
+    {
+        $parcelle = $this->ownedParcelle((int) ($_GET['id'] ?? 0));
+        $st = $this->db->prepare(
+            'SELECT pc.*, c.nom AS culture_nom, c.besoin_eau_m3_ha_saison FROM parcelle_cultures pc
+             JOIN cultures c ON c.id = pc.culture_id WHERE pc.parcelle_id = :p ORDER BY pc.statut = \'en_cours\' DESC, pc.date_semis DESC'
+        );
+        $st->execute(['p' => $parcelle->getId()]);
+        $cultures = array_map(fn(array $r) => ParcelleCulture::fromArray($r), $st->fetchAll());
+        $besoin = 0.0;
+        foreach ($cultures as $pc) {
+            if ($pc->getStatut() === 'en_cours') { $besoin += $pc->getBesoinEauTotal(); }
+        }
+        $st = $this->db->prepare(
+            'SELECT i.*, c.nom AS culture_nom FROM irrigations i
+             LEFT JOIN parcelle_cultures pc ON pc.id = i.parcelle_culture_id LEFT JOIN cultures c ON c.id = pc.culture_id
+             WHERE i.parcelle_id = :p ORDER BY i.date_irrigation DESC, i.id DESC LIMIT 8'
+        );
+        $st->execute(['p' => $parcelle->getId()]);
+        $st2 = $this->db->prepare('SELECT COALESCE(SUM(volume_m3),0) FROM irrigations WHERE parcelle_id = :p AND type = \'realisee\'');
+        $st2->execute(['p' => $parcelle->getId()]);
+        $this->render('parcelles/show', [
+            'title' => $parcelle->getNom(), 'space' => 'farmer', 'parcelle' => $parcelle, 'cultures' => $cultures,
+            'irrigations' => array_map(fn(array $r) => Irrigation::fromArray($r), $st->fetchAll()),
+            'besoinSaison' => $besoin, 'apportTotal' => (float) $st2->fetchColumn(),
+        ], 'app');
+    }
+
+    public function create(): void
+    {
+        $old = ['exploitation_id' => (string) ($_GET['exploitation'] ?? ''), 'nom' => '', 'surface_ha' => '', 'type_sol' => 'limoneux',
+            'source_eau' => 'puits', 'methode_irrigation' => 'goutte_a_goutte', 'latitude' => '', 'longitude' => '', 'statut' => 'active'];
+        $errors = [];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $old = $this->posted($_POST);
+            $errors = $this->csrfOk($_POST) ? $this->validate($old, 0) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
+            if (!$errors) {
+                $this->db->prepare(
+                    'INSERT INTO parcelles (exploitation_id, nom, surface_ha, type_sol, source_eau, methode_irrigation, latitude, longitude, statut)
+                     VALUES (:e,:n,:s,:t,:w,:m,:la,:lo,:st)'
+                )->execute($this->params($old));
+                $this->audit('parcelle_create', $old['nom']);
+                flash('success', 'Parcelle « ' . $old['nom'] . ' » ajoutée.');
+                redirect('parcelle_show', ['id' => (int) $this->db->lastInsertId()]);
+            }
+        }
+        $this->form(null, $old, $errors);
+    }
+
+    public function edit(): void
+    {
+        $x = $this->ownedParcelle((int) ($_GET['id'] ?? 0));
+        $old = ['exploitation_id' => (string) $x->getExploitationId(), 'nom' => $x->getNom(), 'surface_ha' => (string) $x->getSurfaceHa(),
+            'type_sol' => $x->getTypeSol(), 'source_eau' => $x->getSourceEau(), 'methode_irrigation' => $x->getMethodeIrrigation(),
+            'latitude' => (string) $x->getLatitude(), 'longitude' => (string) $x->getLongitude(), 'statut' => $x->getStatut()];
+        $errors = [];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $old = $this->posted($_POST);
+            $errors = $this->csrfOk($_POST) ? $this->validate($old, $x->getId()) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
+            if (!$errors && (float) $old['surface_ha'] < $x->getSurfaceCultivee()) {
+                $errors[] = 'La surface ne peut pas être inférieure à la surface déjà cultivée (' . num_fr($x->getSurfaceCultivee(), 2) . ' ha).';
+            }
+            if (!$errors) {
+                $this->db->prepare(
+                    'UPDATE parcelles SET exploitation_id=:e, nom=:n, surface_ha=:s, type_sol=:t, source_eau=:w, methode_irrigation=:m,
+                     latitude=:la, longitude=:lo, statut=:st WHERE id=:id'
+                )->execute($this->params($old) + ['id' => $x->getId()]);
+                $this->audit('parcelle_update', $old['nom']);
+                flash('success', 'Parcelle mise à jour.');
+                redirect('parcelle_show', ['id' => $x->getId()]);
+            }
+        }
+        $this->form($x, $old, $errors);
+    }
+
+    public function delete(): void
+    {
+        $x = $this->postedOwnedParcelle();
+        $this->db->prepare('DELETE FROM parcelles WHERE id = :id')->execute(['id' => $x->getId()]);
+        $this->audit('parcelle_delete', $x->getNom());
+        flash('success', 'Parcelle « ' . $x->getNom() . ' » supprimée (cultures et irrigations associées comprises).');
+        redirect('parcelles');
+    }
+
+    /* ---------- Cultures d'une parcelle (ParcelleCulture) ---------- */
+
+    public function cultureAdd(): void
+    {
+        $parcelle = $this->ownedParcelle((int) ($_GET['parcelle'] ?? 0));
+        $old = ['culture_id' => '', 'surface_ha' => '', 'date_semis' => date('Y-m-d'), 'date_recolte_prevue' => '', 'stade' => 'installation', 'statut' => 'en_cours'];
+        $errors = [];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $old = $this->postedPc($_POST);
+            $errors = $this->csrfOk($_POST) ? $this->validatePc($old, $parcelle, 0) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
+            if (!$errors) {
+                $this->db->prepare(
+                    'INSERT INTO parcelle_cultures (parcelle_id, culture_id, surface_ha, date_semis, date_recolte_prevue, stade, statut)
+                     VALUES (:p,:c,:s,:d,:r,:st,:su)'
+                )->execute($this->paramsPc($old) + ['p' => $parcelle->getId()]);
+                $this->audit('parcelle_culture_add', $parcelle->getNom());
+                flash('success', 'Culture associée à la parcelle.');
+                redirect('parcelle_show', ['id' => $parcelle->getId()]);
+            }
+        }
+        $this->pcForm($parcelle, null, $old, $errors);
+    }
+
+    public function cultureEdit(): void
+    {
+        $pc = $this->ownedPc((int) ($_GET['id'] ?? 0));
+        $parcelle = $this->ownedParcelle($pc->getParcelleId());
+        $old = ['culture_id' => (string) $pc->getCultureId(), 'surface_ha' => (string) $pc->getSurfaceHa(), 'date_semis' => $pc->getDateSemis(),
+            'date_recolte_prevue' => (string) $pc->getDateRecoltePrevue(), 'stade' => $pc->getStade(), 'statut' => $pc->getStatut()];
+        $errors = [];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $old = $this->postedPc($_POST);
+            $errors = $this->csrfOk($_POST) ? $this->validatePc($old, $parcelle, $pc->getId()) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
+            if (!$errors) {
+                $this->db->prepare(
+                    'UPDATE parcelle_cultures SET culture_id=:c, surface_ha=:s, date_semis=:d, date_recolte_prevue=:r, stade=:st, statut=:su WHERE id=:id'
+                )->execute($this->paramsPc($old) + ['id' => $pc->getId()]);
+                $this->audit('parcelle_culture_update', $parcelle->getNom());
+                flash('success', 'Culture de la parcelle mise à jour.');
+                redirect('parcelle_show', ['id' => $parcelle->getId()]);
+            }
+        }
+        $this->pcForm($parcelle, $pc, $old, $errors);
+    }
+
+    public function cultureDelete(): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->csrfOk($_POST)) {
+            flash('error', 'Jeton de sécurité invalide. Veuillez réessayer.');
+            redirect('parcelles');
+        }
+        $pc = $this->ownedPc((int) ($_POST['id'] ?? 0));
+        $this->db->prepare('DELETE FROM parcelle_cultures WHERE id = :id')->execute(['id' => $pc->getId()]);
+        $this->audit('parcelle_culture_delete', $pc->getCultureNom());
+        flash('success', 'Culture retirée de la parcelle.');
+        redirect('parcelle_show', ['id' => $pc->getParcelleId()]);
+    }
+
+    /* ---------- Accès et rendu ---------- */
+
+    private function ownedParcelle(int $id): Parcelle
+    {
+        $st = $this->db->prepare(self::SELECT . ' WHERE p.id = :id AND e.user_id = :u LIMIT 1');
+        $st->execute(['id' => $id, 'u' => self::currentUserId()]);
+        $row = $st->fetch();
+        if (!$row) {
+            http_response_code(404);
+            die('404 - Parcelle introuvable');
+        }
+        return Parcelle::fromArray($row);
+    }
+
+    private function postedOwnedParcelle(): Parcelle
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->csrfOk($_POST)) {
+            flash('error', 'Jeton de sécurité invalide. Veuillez réessayer.');
+            redirect('parcelles');
+        }
+        return $this->ownedParcelle((int) ($_POST['id'] ?? 0));
+    }
+
+    private function ownedPc(int $id): ParcelleCulture
+    {
+        $st = $this->db->prepare(
+            'SELECT pc.*, c.nom AS culture_nom, c.besoin_eau_m3_ha_saison FROM parcelle_cultures pc
+             JOIN cultures c ON c.id = pc.culture_id JOIN parcelles p ON p.id = pc.parcelle_id
+             JOIN exploitations e ON e.id = p.exploitation_id WHERE pc.id = :id AND e.user_id = :u LIMIT 1'
+        );
+        $st->execute(['id' => $id, 'u' => self::currentUserId()]);
+        $row = $st->fetch();
+        if (!$row) {
+            http_response_code(404);
+            die('404 - Culture de parcelle introuvable');
+        }
+        return ParcelleCulture::fromArray($row);
+    }
+
+    private function exploitations(): array
+    {
+        $st = $this->db->prepare('SELECT id, nom FROM exploitations WHERE user_id = :u ORDER BY nom');
+        $st->execute(['u' => self::currentUserId()]);
+        return $st->fetchAll();
+    }
+
+    private function form(?Parcelle $x, array $old, array $errors): void
+    {
+        $this->render('parcelles/form', [
+            'title' => $x ? 'Modifier la parcelle' : 'Nouvelle parcelle', 'space' => 'farmer',
+            'x' => $x, 'old' => $old, 'errors' => $errors, 'exploitations' => $this->exploitations(),
+        ], 'app');
+    }
+
+    private function pcForm(Parcelle $parcelle, ?ParcelleCulture $pc, array $old, array $errors): void
+    {
+        $cultures = array_map(fn(array $r) => Culture::fromArray($r),
+            $this->db->query('SELECT * FROM cultures WHERE actif = 1 ORDER BY nom')->fetchAll());
+        $this->render('parcelles/culture_form', [
+            'title' => $pc ? 'Modifier la culture' : 'Associer une culture', 'space' => 'farmer',
+            'parcelle' => $parcelle, 'pc' => $pc, 'old' => $old, 'errors' => $errors, 'cultures' => $cultures,
+        ], 'app');
+    }
+
+    /* ---------- Lecture, validation, paramètres ---------- */
+
+    private function posted(array $p): array
+    {
+        $t = fn($k) => is_string($p[$k] ?? null) ? trim($p[$k]) : '';
+        return ['exploitation_id' => $t('exploitation_id'), 'nom' => $t('nom'), 'surface_ha' => str_replace(',', '.', $t('surface_ha')),
+            'type_sol' => $t('type_sol'), 'source_eau' => $t('source_eau'), 'methode_irrigation' => $t('methode_irrigation'),
+            'latitude' => str_replace(',', '.', $t('latitude')), 'longitude' => str_replace(',', '.', $t('longitude')), 'statut' => $t('statut')];
+    }
+
+    private function params(array $d): array
+    {
+        return ['e' => (int) $d['exploitation_id'], 'n' => $d['nom'], 's' => $d['surface_ha'], 't' => $d['type_sol'], 'w' => $d['source_eau'],
+            'm' => $d['methode_irrigation'], 'la' => $d['latitude'] !== '' ? $d['latitude'] : null,
+            'lo' => $d['longitude'] !== '' ? $d['longitude'] : null, 'st' => $d['statut']];
+    }
+
+    private function validate(array $d, int $selfId): array
+    {
+        $e = [];
+        $st = $this->db->prepare('SELECT COUNT(*) FROM exploitations WHERE id = :id AND user_id = :u');
+        $st->execute(['id' => (int) $d['exploitation_id'], 'u' => self::currentUserId()]);
+        if (!(int) $st->fetchColumn()) { $e[] = 'Veuillez choisir une de vos exploitations.'; }
+        if (str_len($d['nom']) < 2 || str_len($d['nom']) > 120) { $e[] = 'Le nom doit contenir de 2 à 120 caractères.'; }
+        if (!is_numeric($d['surface_ha']) || (float) $d['surface_ha'] <= 0 || (float) $d['surface_ha'] > 100000) { $e[] = 'La surface doit être un nombre positif (en hectares).'; }
+        if (!isset(Parcelle::TYPES_SOL[$d['type_sol']])) { $e[] = 'Type de sol invalide.'; }
+        if (!isset(Parcelle::SOURCES_EAU[$d['source_eau']])) { $e[] = 'Source d\'eau invalide.'; }
+        if (!isset(Parcelle::METHODES[$d['methode_irrigation']])) { $e[] = 'Méthode d\'irrigation invalide.'; }
+        if (!isset(Parcelle::STATUTS[$d['statut']])) { $e[] = 'Statut invalide.'; }
+        if ($d['latitude'] !== '' && (!is_numeric($d['latitude']) || abs((float) $d['latitude']) > 90)) { $e[] = 'Latitude invalide (-90 à 90).'; }
+        if ($d['longitude'] !== '' && (!is_numeric($d['longitude']) || abs((float) $d['longitude']) > 180)) { $e[] = 'Longitude invalide (-180 à 180).'; }
+        if (!$e) {
+            $s = $this->db->prepare('SELECT id FROM parcelles WHERE exploitation_id = :e AND nom = :n AND id <> :id LIMIT 1');
+            $s->execute(['e' => (int) $d['exploitation_id'], 'n' => $d['nom'], 'id' => $selfId]);
+            if ($s->fetch()) { $e[] = 'Cette exploitation possède déjà une parcelle portant ce nom.'; }
+        }
+        return $e;
+    }
+
+    private function postedPc(array $p): array
+    {
+        $t = fn($k) => is_string($p[$k] ?? null) ? trim($p[$k]) : '';
+        return ['culture_id' => $t('culture_id'), 'surface_ha' => str_replace(',', '.', $t('surface_ha')), 'date_semis' => $t('date_semis'),
+            'date_recolte_prevue' => $t('date_recolte_prevue'), 'stade' => $t('stade'), 'statut' => $t('statut')];
+    }
+
+    private function paramsPc(array $d): array
+    {
+        return ['c' => (int) $d['culture_id'], 's' => $d['surface_ha'], 'd' => $d['date_semis'],
+            'r' => $d['date_recolte_prevue'] !== '' ? $d['date_recolte_prevue'] : null, 'st' => $d['stade'], 'su' => $d['statut']];
+    }
+
+    private function validDate(string $d): bool
+    {
+        $x = DateTime::createFromFormat('Y-m-d', $d);
+        return $x && $x->format('Y-m-d') === $d;
+    }
+
+    private function validatePc(array $d, Parcelle $parcelle, int $selfId): array
+    {
+        $e = [];
+        $st = $this->db->prepare('SELECT COUNT(*) FROM cultures WHERE id = :id AND actif = 1');
+        $st->execute(['id' => (int) $d['culture_id']]);
+        if (!(int) $st->fetchColumn()) { $e[] = 'Veuillez choisir une culture du catalogue.'; }
+        if (!is_numeric($d['surface_ha']) || (float) $d['surface_ha'] <= 0) { $e[] = 'La surface cultivée doit être un nombre positif.'; }
+        if (!$this->validDate($d['date_semis'])) { $e[] = 'Date de semis invalide.'; }
+        if ($d['date_recolte_prevue'] !== '' && !$this->validDate($d['date_recolte_prevue'])) { $e[] = 'Date de récolte prévue invalide.'; }
+        if (!$e && $d['date_recolte_prevue'] !== '' && $d['date_recolte_prevue'] < $d['date_semis']) { $e[] = 'La récolte prévue ne peut pas précéder le semis.'; }
+        if (!isset(ParcelleCulture::STADES[$d['stade']])) { $e[] = 'Stade invalide.'; }
+        if (!isset(ParcelleCulture::STATUTS[$d['statut']])) { $e[] = 'Statut invalide.'; }
+        if (!$e && $d['statut'] === 'en_cours') {
+            $s = $this->db->prepare('SELECT COALESCE(SUM(surface_ha),0) FROM parcelle_cultures WHERE parcelle_id = :p AND statut = \'en_cours\' AND id <> :id');
+            $s->execute(['p' => $parcelle->getId(), 'id' => $selfId]);
+            $libre = $parcelle->getSurfaceHa() - (float) $s->fetchColumn();
+            if ((float) $d['surface_ha'] > $libre + 0.0001) {
+                $e[] = 'Surface insuffisante : il reste ' . num_fr(max(0, $libre), 2) . ' ha disponibles sur cette parcelle.';
+            }
+        }
+        return $e;
+    }
+}
