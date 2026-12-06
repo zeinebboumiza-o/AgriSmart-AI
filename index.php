@@ -48,4 +48,22 @@ if ($access === 'guest' && BaseController::isAuthenticated()) {
 }
 
 require_once __DIR__ . '/controllers/' . $controllerName . '.php';
-(new $controllerName())->$method();
+try {
+    (new $controllerName())->$method();
+} catch (PDOException $e) {
+    // Erreur de base de données : journalisée, jamais ignorée, et expliquée (table absente = base non installée).
+    error_log('[Formation] PDOException (' . $e->getCode() . ') action=' . $action . ' : ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    http_response_code(500);
+    $tableMissing = in_array((string) $e->getCode(), ['42S02', '42S22'], true);
+    $detail = $config['debug'] ? htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') : '';
+    echo '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Erreur base de données</title>'
+       . '<body style="font-family:system-ui,sans-serif;max-width:640px;margin:10vh auto;padding:0 1rem;line-height:1.5">'
+       . '<h1>Erreur de base de données</h1>'
+       . ($tableMissing
+            ? '<p>Une table ou une colonne attendue par l\'application est introuvable : la base <strong>' . htmlspecialchars($config['db']['name'], ENT_QUOTES, 'UTF-8') . '</strong> n\'est probablement pas installée ou pas à jour.</p>'
+              . '<p>Solution : dans phpMyAdmin, importez <code>database/install.sql</code> (voir <code>README.md</code>).</p>'
+            : '<p>Une erreur est survenue lors de l\'accès aux données. Elle a été enregistrée dans le journal du serveur.</p>')
+       . ($detail !== '' ? '<pre style="background:#f4f4f4;padding:.75rem;white-space:pre-wrap">' . $detail . '</pre>' : '')
+       . '<p><a href="index.php">Retour à l\'accueil</a></p></body></html>';
+}

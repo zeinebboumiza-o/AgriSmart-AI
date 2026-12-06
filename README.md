@@ -1,77 +1,83 @@
-# AgriSmart AI (AgriSmartAI_FINAL)
+# Module Formations agricoles : AgriSmart AI (version indépendante)
 
-Plateforme de gestion agricole intelligente : projet Technologies Web 2A, équipe KEY UNIT.
-Cahier des charges complet : `docs/CAHIER_DES_CHARGES.md`.
+## Présentation
+Module « Gestion des formations agricoles » extrait du projet AgriSmart AI pour être développé et versionné séparément (Git). Il fonctionne seul : il embarque sa propre authentification, son routeur, ses layouts et sa propre base MySQL `agrismart_formation`.
 
-## Installation (XAMPP)
-1. Copier le dossier `AgriSmartAI_FINAL` dans `C:\xampp\htdocs\`.
-2. Démarrer **Apache** et **MySQL** dans XAMPP.
-3. phpMyAdmin > onglet **SQL** : exécuter `database/schema.sql`, puis `database/seed.sql`.
-   (Optionnel, pour tester la pagination : `database/seed_demo_users.sql` ajoute 30 comptes de démo.)
-   (Optionnel : `database/seed_demo_roles.sql` ajoute 2 exploitations à « karim » et le profil du spécialiste.)
-   **Base déjà installée avant cette mise à jour ?** Exécuter seulement `database/upgrade_roles.sql` (idempotent).
-   **Base installée avant la refonte UI ?** Exécuter aussi `database/upgrade_redesign.sql` (idempotent, ajoute la table `consultations`).
-   **Module « Suivi de la santé des cultures »** : base déjà installée → exécuter `database/upgrade_sante.sql` (remplace l'ancienne table `conseils`) ;
-   puis, pour la démo, `database/seed_demo_sante.sql` (parcelles, cultures, observations et conseils de « karim »).
-4. Ouvrir http://localhost/AgriSmartAI_FINAL/index.php
-   (si MySQL a un mot de passe : le renseigner dans `config/parametres.php`).
+## Fonctionnalités
+**Espace agriculteur** : catalogue (recherche, filtres domaine/niveau/disponibilité/dates, tri, pagination), recommandations expliquées (règles agronomiques, sans IA), détail d'une formation, inscription (CSRF, contrôle des places, anti-doublon, exploitation/parcelle), « Mes formations », annulation, alertes dans l'application.
+**Espace administrateur** : dashboard et statistiques (Chart.js, filtres de période), CRUD des formations (brouillon/publication, ouverture des inscriptions, image de couverture, archivage), traitement des inscriptions (confirmer/refuser/annuler), exports CSV, historique des notifications SMS/e-mail avec relance.
+**Notifications** : e-mail (PHPMailer/SMTP) et SMS (API REST générique), historique et relances (voir `docs/MODULE_FORMATIONS.md`).
 
-## Refonte UI (décembre 2026)
-Nouvelle direction artistique commune, connexion **par profil** (Agriculteur / Expert / Administrateur, rôle vérifié en base),
-inscription expert soumise à validation, espaces Admin et Expert à barre latérale, espace Agriculteur horizontal,
-module **Demandes & consultations**. Détail complet, fichier par fichier : `docs/REFONTE_UI.md`.
+## Architecture
+```text
+Formation/
+├── index.php            point d'entrée + routeur
+├── routes/routes.php    table des routes (action => contrôleur, méthode, accès)
+├── controllers/         FormationC, FormationAdminC, NotificationC, AuthC (connexion), HomeC
+├── core/                BaseController, helpers, services (Notifier, Recommender, Stats, Mail/SmsGateway)
+├── models/              Utilisateur
+├── views/               formations/, admin/formations/, emails/, notifications/, front/, auth/, layouts/, partials/
+├── public/assets/       css/, js/ (dont Chart.js), fonts/, img/
+├── config/              parametres.php (MySQL), notifications.php, notifications.local.php.example
+├── database/            install.sql, demo_data.sql
+├── lib/phpmailer/       PHPMailer (fourni localement)
+├── scripts/             retry_notifications.php (relance en ligne de commande)
+├── tests/               static_checks.py
+├── docs/                MODULE_FORMATIONS.md
+├── uploads/formations/  images de couverture (non versionnées)
+└── storage/logs/        journaux (non versionnés)
+```
 
-## Module « Suivi de la santé des cultures » (Observation 1—N Conseil)
-CRUD des observations (agriculteur, Front Office) et des conseils (expert), supervision et modération (admin, Back Office),
-validation JS + PHP, règles métier R1 à R15, et métier avancé **suivi de l'efficacité des conseils** (retour de l'agriculteur,
-réouverture automatique, taux d'efficacité, badge « conseil éprouvé »). Détail complet : `docs/MODULE_SANTE.md`.
+## Technologies
+PHP 8.1+ (MVC maison, PDO), MySQL/MariaDB, HTML/CSS/JavaScript, Chart.js (local), PHPMailer 6.9.3 (local).
+
+## Prérequis
+XAMPP (Apache + MySQL) avec PHP 8.1 ou plus. Extensions : `pdo_mysql`, `curl`, `fileinfo`, `mbstring` ; `gd` (redimensionnement des images) et `openssl` (SMTP chiffré) recommandées. Toutes sont actives par défaut dans XAMPP.
+
+## Installation sous XAMPP
+1. Copier le dossier `Formation` dans `C:\xampp\htdocs\` (le dossier doit s'appeler `Formation`, ou adaptez l'URL).
+2. Démarrer **Apache** et **MySQL** dans le panneau XAMPP.
+
+## Installation de la base de données (phpMyAdmin)
+1. Ouvrir `http://localhost/phpmyadmin` → onglet **Importer** → choisir `database/install.sql` → **Exécuter**. La base `agrismart_formation` est créée (14 tables, 2 comptes, permissions, 8 cultures).
+2. Facultatif : importer ensuite `database/demo_data.sql` (comptes agriculteurs, exploitations/parcelles de karim, 8 formations publiées + 1 brouillon).
+
+⚠️ `install.sql` réinitialise les tables du module dans `agrismart_formation` uniquement ; il ne touche jamais à la base `agrismart_ai` du projet principal.
+
+## Configuration de la connexion MySQL
+Valeurs par défaut (`config/parametres.php`) : hôte `localhost`, base `agrismart_formation`, utilisateur `root`, mot de passe vide (XAMPP). Pour changer, modifier ce fichier ou définir les variables d'environnement `AGRI_DB_HOST`, `AGRI_DB_NAME`, `AGRI_DB_USER`, `AGRI_DB_PASS`. Le mode debug (`AGRI_DEBUG`, actif par défaut) est à mettre à `0` hors développement.
+E-mail/SMS : copier `config/notifications.local.php.example` en `config/notifications.local.php` (ignoré par Git) ; sans configuration, les notifications sont enregistrées « échouées » avec leur motif et peuvent être relancées.
+
+## Lancement
+Ouvrir `http://localhost/Formation/`. Alternative avec PHP en ligne de commande, depuis le dossier du module : `php -S localhost:8000` puis `http://localhost:8000/`.
 
 ## Comptes de démonstration (mot de passe : `AgriSmart@2026`)
-Sur la page de connexion, choisir le profil correspondant au compte.
-| Rôle | E-mail |
-|---|---|
-| Administrateur | admin@agrismart.local |
-| Expert (spécialiste) | specialiste@agrismart.local |
-| Agriculteur | karim@agrismart.local |
-À changer avant toute mise en ligne.
-
-## Tests
-- `bash tests/run_tests.sh` : 34 contrôles (authentification, rôles, CSRF, injection SQL, XSS, sessions, reset de mot de passe, anti brute-force).
-- `bash tests/run_tests_m1.sh` : 68 contrôles de la gestion des utilisateurs (CRUD, profil, recherche, pagination, activation, garde-fous).
-- `bash tests/run_tests_roles.sh` : 72 contrôles des fonctions agriculteur et spécialiste (accès par rôle, CRUD exploitations, anti-IDOR, notifications, annuaire, profil pro, données agricoles).
-- `bash tests/run_tests_sante.sh` : module santé des cultures (CRUD Observation et Conseil, validation, règles R1-R15, retour et efficacité, Back Office).
-- `bash tests/run_tests_redesign.sh` : 92 contrôles de la refonte (profil à la connexion, inscription expert, cloisonnement des espaces, consultations, back office).
-Prérequis PHP : 8.1+ avec `pdo_mysql`.
-
-## Avancement
-Socle MVC + sécurité + authentification + 3 espaces + site public : **terminés et testés**.
-**Membre 1, Gestion des utilisateurs : terminé et testé** (5 tâches) :
-
-| # | Tâche | Où |
+À la connexion, choisir le profil correspondant au compte.
+| Compte | Profil | Source |
 |---|---|---|
-| 1 | CRUD utilisateurs (admin) : créer, consulter, modifier, supprimer | `UserC` : `user_create`, `user_show`, `user_edit`, `user_delete` · `views/users/` |
-| 2 | Profils : profil personnel (tous rôles) + fiche détaillée d'un utilisateur (admin) | `ProfileC` (`profil`, `profil_password`) · `views/profile/`, `views/users/show.php` |
-| 3 | Recherche avancée : texte, rôle, statut, gouvernorat, période d'inscription, jamais connectés, tri par colonne | `UserC::index` · `views/users/index.php` |
-| 4 | Pagination (10/20/50 par page), filtres et tri conservés d'une page à l'autre | `views/partials/pagination.php` |
-| 5 | Activation / désactivation des comptes (éjection immédiate de la session) | `UserC::toggle` |
+| `admin@agrismart.local` | Administrateur | install.sql |
+| `karim@agrismart.local` | Agriculteur (olivier, blé, tomate ; **sans téléphone** : il sera demandé à la 1re inscription) | install.sql + demo_data.sql |
+| `demo01@agrismart.local` … `demo29@agrismart.local` (sauf demo10, demo20) | Agriculteurs avec téléphone | demo_data.sql |
+`demo07`, `demo14`, `demo21`, `demo28` sont **suspendus** (connexion refusée, pour tester ce cas). Aucune inscription ni statistique fictive n'est créée : les graphiques se remplissent à l'usage.
 
-Garde-fous : dernier admin actif non supprimable/désactivable/rétrogradable, pas d'auto-suppression ni d'auto-désactivation, suppression et bascule en POST + CSRF uniquement, toutes les actions écrites dans `audit_log`.
+## Limites de la version indépendante
+Ne sont **pas** dans ce module (ils restent dans AgriSmart AI) : inscription publique, mot de passe oublié, profil utilisateur, gestion des exploitations/parcelles/cultures, comptes experts. Les liens correspondants sont masqués ; les données de profil agricole proviennent de `demo_data.sql` ou de la base.
 
-### Fonctions par rôle (utilisateurs « métier »)
+## Vérifications
+`python3 tests/static_checks.py` : contrôles statiques (délimiteurs PHP, includes, routes, assets, tables/colonnes SQL). Si `php` est dans le PATH, il lance aussi `php -l`. Ce n'est pas un test d'exécution.
 
-| Rôle | Fonction | Où |
-|---|---|---|
-| Agriculteur | CRUD de **ses** exploitations (recherche, filtre gouvernorat, tri, pagination, refus de suppression si parcelles) | `ExploitationC` · `views/exploitations/` |
-| Agriculteur | Annuaire des spécialistes (filtres spécialité, zone, disponibilité) | `SpecialistC::directory` · `views/specialists/directory.php` |
-| Agriculteur | Tableau de bord : mes exploitations + dernières notifications | `DashboardC::farmer` |
-| Spécialiste | Profil professionnel (spécialité, expérience, zone, disponibilité, présentation) | `SpecialistC::profile` · table `specialiste_profils` |
-| Spécialiste | Données agricoles en **lecture seule** (liste des agriculteurs, fiche avec exploitations ; aucun e-mail ni téléphone exposé) | `AgriDataC` · `views/agri_data/` |
-| Tous les rôles | Centre de notifications (lues / non lues, filtre par type, tout marquer lu, supprimer) ; la cloche mène à la page | `NotificationC` · `views/notifications/` |
+## Git
+Rien n'a été publié. Depuis le dossier `Formation` :
+```bash
+git init
+git add .
+git commit -m "Initial commit - Module Formation"
+# puis, quand vous le déciderez :
+git branch -M main
+git remote add origin <URL_DE_VOTRE_DEPOT>
+git push -u origin main
+```
+Le `.gitignore` exclut journaux, images téléversées et `config/notifications.local.php` (secrets).
 
-Sécurité appliquée à chaque fonction : accès par permission (`exploitations.manage_own`, `specialistes.view`, `specialiste.profile.edit`, `agri_data.view_all`) vérifié côté serveur, requêtes filtrées par propriétaire (anti-IDOR, 404 sur les objets d'autrui), POST + CSRF pour toute écriture, validation PHP complète + contrôle de saisie JavaScript (`form[data-validate]`), échappement `e()` en sortie, actions écrites dans `audit_log`.
-
-Modules M2 à M5 : **en cours** (voir §10 du cahier des charges).
-
-## Honnêteté technique
-- Valeurs agronomiques, tarif de l'eau et seuils de stress hydrique : **hypothèses de démonstration** (colonne `statut_valeur`).
-- Diagnostic par photo : aucun modèle d'IA fourni ; le mode `demo` sera toujours étiqueté « valeurs fictives ».
+## Dépendances
+Aucune dépendance Composer/npm. Aucune dépendance à `AgriSmartAI_FINAL` à l'exécution. Pour réintégrer le module dans le projet principal : voir `docs/MODULE_FORMATIONS.md` §10 et `EXTRACTION_REPORT.md`.
