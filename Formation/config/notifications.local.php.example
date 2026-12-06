@@ -1,0 +1,29 @@
+<?php
+/**
+ * Copiez ce fichier en config/notifications.local.php et renseignez VOS identifiants.
+ * Ce fichier local n'est jamais versionné et le dossier config/ est interdit d'accès web (.htaccess).
+ */
+return [
+    'app_url' => 'http://localhost/Formation',
+
+    'mail' => [
+        'enabled'    => true,
+        'host'       => 'smtp.gmail.com',        // ou le SMTP de votre hébergeur / de votre école
+        'port'       => 587,
+        'secure'     => 'tls',
+        'username'   => 'votre.compte@gmail.com',
+        'password'   => 'MOT_DE_PASSE_D_APPLICATION',   // Gmail : mot de passe d'application (validation en 2 étapes requise)
+        'from_email' => 'votre.compte@gmail.com',
+        'from_name'  => 'AgriSmart AI',
+    ],
+
+    'sms' => [
+        'enabled' => true,
+        'url'     => 'https://api.votre-fournisseur-sms.tn/v1/messages',
+        'auth'    => ['type' => 'bearer', 'value' => 'VOTRE_JETON_API'],
+        'sender'  => 'AgriSmart',
+        // Adaptez le corps à la documentation de votre fournisseur :
+        'body'    => ['to' => '{to}', 'message' => '{message}', 'sender' => '{sender}'],
+        'id_path' => 'id',
+    ],
+];

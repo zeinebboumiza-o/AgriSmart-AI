@@ -1,0 +1,38 @@
+# ---- Fichiers produits par l'application (jamais versionnés)
+storage/logs/*
+!storage/logs/.gitkeep
+uploads/formations/*
+!uploads/formations/.htaccess
+!uploads/formations/.gitkeep
+
+# ---- Secrets et configuration locale (identifiants SMTP / SMS, mots de passe)
+config/notifications.local.php
+config/mail.local.php
+.env
+.env.*
+
+# ---- Journaux, caches, fichiers temporaires
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.phpunit.result.cache
+.php-cs-fixer.cache
+__pycache__/
+cache/
+tmp/
+
+# ---- Dépendances Composer éventuelles (le module n'en utilise pas : PHPMailer est fourni dans lib/)
+/vendor/
+
+# ---- Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+nbproject/
+
+# ---- Archives locales
+*.zip
