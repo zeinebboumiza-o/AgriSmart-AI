@@ -19,6 +19,7 @@
 <?php endif; ?>
 
 <div class="dash">
-  <section class="c-5 stack"><?php $avecAgriculteur = false; require __DIR__ . '/_details.php'; ?></section>
+  <section class="c-5 stack"><?php $avecAgriculteur = false; require __DIR__ . '/_details.php'; ?>
+    <?php require __DIR__ . '/_prediagnostic.php'; ?></section>
   <section class="c-7 stack"><?php $mode = 'farmer'; require __DIR__ . '/_conseils.php'; ?></section>
 </div>

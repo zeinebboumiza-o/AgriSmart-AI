@@ -12,7 +12,8 @@ $err = fn(string $k) => isset($de[$k]) ? '<span class="field-error">' . e($de[$k
   </div>
 </div>
 <div class="dash">
-  <section class="c-5 stack"><?php $avecAgriculteur = true; require __DIR__ . '/../observations/_details.php'; ?></section>
+  <section class="c-5 stack"><?php $avecAgriculteur = true; require __DIR__ . '/../observations/_details.php'; ?>
+    <?php require __DIR__ . '/../observations/_prediagnostic.php'; ?></section>
   <section class="c-7 stack">
     <?php if ($peutConseiller): ?>
     <div class="card">

@@ -8,6 +8,7 @@ $err = fn(string $k) => isset($de[$k]) ? '<span class="field-error">' . e($de[$k
 <div class="dash">
   <section class="c-5 stack"><?php $avecAgriculteur = true; require __DIR__ . '/_details.php'; ?>
     <p class="muted small"><svg class="ico xs"><use href="#i-shield"/></svg> Les coordonnées personnelles de l'agriculteur ne sont pas communiquées.</p>
+    <?php require __DIR__ . '/_prediagnostic.php'; ?>
   </section>
   <section class="c-7 stack">
     <?php if ($peutConseiller): ?>
