@@ -70,6 +70,8 @@ return [
     'conseil_edit'        => ['ConseilC',     'edit',        'role:specialiste'],
     'conseil_delete'      => ['ConseilC',     'delete',      'role:specialiste'],
     'expert_efficacite'   => ['ConseilC',     'expertStats', 'role:specialiste'],
+    'mes_conseils'        => ['ConseilC', 'index', 'role:specialiste'],
+    'conseil_add'         => ['ConseilC', 'add', 'role:specialiste'],
 
     'admin_observations'       => ['ObservationC', 'adminIndex',  'role:admin'],
     'admin_observation'        => ['ObservationC', 'adminShow',   'role:admin'],

@@ -124,6 +124,109 @@ class ConseilC extends BaseController
         }
     }
 
+    public function listeConseilsAvecObservation($idExpert, $idObservation = null)
+    {
+        $db = config::getConnexion();
+        $sql = 'SELECT cs.id, cs.contenu, cs.date_conseil, cs.type_conseil, cs.efficacite, cs.applique, cs.date_retour,
+                       o.id AS observation_id, o.date_observation, o.statut AS statut_observation, o.symptomes,
+                       c.nom AS culture, p.nom AS parcelle
+                FROM conseils cs
+                INNER JOIN observations o ON o.id = cs.observation_id
+                INNER JOIN parcelle_cultures pc ON pc.id = o.parcelle_culture_id
+                INNER JOIN cultures c ON c.id = pc.culture_id
+                INNER JOIN parcelles p ON p.id = pc.parcelle_id
+                WHERE cs.user_id = :idExpert';
+        if ($idObservation) {
+            $sql .= ' AND cs.observation_id = :idObservation';
+        }
+        $sql .= ' ORDER BY cs.date_conseil DESC';
+        try {
+            $req = $db->prepare($sql);
+            $req->bindValue(':idExpert', (int) $idExpert, PDO::PARAM_INT);
+            if ($idObservation) {
+                $req->bindValue(':idObservation', (int) $idObservation, PDO::PARAM_INT);
+            }
+            $req->execute();
+            return $req->fetchAll();
+        } catch (PDOException $e) {
+            $this->erreurBD($e);
+        }
+    }
+
+    public function listeObservationsPourSelect($seulementNonResolues = true)
+    {
+        $db = config::getConnexion();
+        try {
+            $req = $db->query(
+                'SELECT o.id, o.date_observation, o.statut, c.nom AS culture, p.nom AS parcelle,
+                        u.nom AS agri_nom, u.prenom AS agri_prenom, u.username AS agri_username
+                 FROM observations o
+                 INNER JOIN parcelle_cultures pc ON pc.id = o.parcelle_culture_id
+                 INNER JOIN cultures c ON c.id = pc.culture_id
+                 INNER JOIN parcelles p ON p.id = pc.parcelle_id
+                 INNER JOIN users u ON u.id = o.user_id'
+                . ($seulementNonResolues ? " WHERE o.statut <> 'resolue'" : '') . '
+                 ORDER BY o.date_observation DESC, o.id DESC'
+            );
+            $res = [];
+            foreach ($req->fetchAll() as $l) {
+                $res[(int) $l['id']] = $l;
+            }
+            return $res;
+        } catch (PDOException $e) {
+            $this->erreurBD($e);
+        }
+    }
+
+    public function index()
+    {
+        $idObservation = ctype_digit((string) ($_GET['observation'] ?? '')) ? (int) $_GET['observation'] : 0;
+        $this->render('conseils/index', [
+            'title' => 'Mes conseils', 'space' => 'specialist',
+            'liste' => $this->listeConseilsAvecObservation(self::currentUserId(), $idObservation ?: null),
+            'observations' => $this->listeObservationsPourSelect(false), 'idObservation' => $idObservation,
+        ], 'app');
+    }
+
+    public function add()
+    {
+        $observations = $this->listeObservationsPourSelect(true);
+        $old = ['observation_id' => (string) (int) ($_GET['observation'] ?? 0), 'contenu' => '', 'type_conseil' => ''];
+        $erreurs = [];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $old = $this->lireSaisie($_POST) + ['observation_id' => (string) ($_POST['observation_id'] ?? '')];
+            if (!$this->csrfOk($_POST)) {
+                $erreurs['general'] = 'Jeton de sécurité invalide. Veuillez réessayer.';
+            } else {
+                if (!ctype_digit($old['observation_id']) || !isset($observations[(int) $old['observation_id']])) {
+                    $erreurs['observation_id'] = 'Choisissez une observation dans la liste.';
+                }
+                $erreurs += $this->validerConseil($old);
+                if (!$erreurs) {
+                    $obs = (new ObservationC())->recupererObservation((int) $old['observation_id']);
+                    $refus = $this->peutConseiller($obs, self::currentUserId());
+                    if ($refus !== null) {
+                        $erreurs['general'] = $refus;
+                    }
+                }
+                if (!$erreurs) {
+                    $c = new Conseil($old['contenu'], date('Y-m-d H:i:s'), $old['type_conseil'], (int) $obs['id'], self::currentUserId());
+                    $id = $this->ajouterConseil($c);
+                    (new ObservationC())->recalculerStatut($obs['id']);
+                    $this->notify((int) $obs['user_id'], 'diagnostic', 'Nouveau conseil pour votre ' . strtolower($obs['culture']),
+                        'Un expert a répondu à votre observation du ' . date('d/m/Y', strtotime($obs['date_observation'])) . ' (' . $obs['parcelle'] . ').', 'observations');
+                    $this->audit('conseil_create', 'conseil #' . $id . ' / observation #' . $obs['id']);
+                    flash('success', 'Conseil ajouté : l\'agriculteur a été notifié.');
+                    redirect('mes_conseils');
+                }
+            }
+        }
+        $this->render('conseils/add', [
+            'title' => 'Ajouter un conseil', 'space' => 'specialist', 'observations' => $observations,
+            'old' => $old, 'erreurs' => $erreurs, 'types' => Conseil::TYPES,
+        ], 'app');
+    }
+
     private function erreurBD(PDOException $e)
     {
         error_log('[conseils] ' . $e->getMessage());
@@ -209,15 +312,16 @@ class ConseilC extends BaseController
     {
         $this->exigerPostValide('expert_observations');
         $c = $this->conseilDeLExpert((int) ($_POST['id'] ?? 0));
+        $depuisListe = ($_POST['retour'] ?? '') === 'mes_conseils';
         if ($c['date_retour'] !== null) {
             flash('error', 'Suppression impossible : l\'agriculteur a déjà donné son retour sur ce conseil.');
-            redirect('expert_observation', ['id' => $c['observation_id']]);
+            $depuisListe ? redirect('mes_conseils') : redirect('expert_observation', ['id' => $c['observation_id']]);
         }
         $this->supprimerConseil($c['id']);
         (new ObservationC())->recalculerStatut($c['observation_id']);
         $this->audit('conseil_delete', 'conseil #' . $c['id']);
         flash('success', 'Conseil supprimé.');
-        redirect('expert_observation', ['id' => $c['observation_id']]);
+        $depuisListe ? redirect('mes_conseils') : redirect('expert_observation', ['id' => $c['observation_id']]);
     }
 
     public function expertStats()
