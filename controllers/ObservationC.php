@@ -264,6 +264,131 @@ class ObservationC extends BaseController
         }
     }
 
+    public const MOTS_CLES_SYMPTOMES = [
+        'taches_feuilles'   => ['tache'],
+        'jaunissement'      => ['jaun'],
+        'fletrissement'     => ['fletri', 'enroul'],
+        'pourriture'        => ['pourri'],
+        'moisissure'        => ['duvet', 'feutrage', 'poudreux', 'moisi'],
+        'insectes'          => ['insecte', 'ravageur', 'puceron'],
+        'deformation'       => ['enroul', 'deform'],
+        'chute_feuilles'    => ['chute'],
+        'retard_croissance' => ['croissance'],
+        'autre'             => [],
+    ];
+
+    public const SYMPTOMES_URGENTS = ['pourriture', 'insectes', 'fletrissement', 'moisissure'];
+
+    private function normaliser($texte)
+    {
+        $texte = mb_strtolower((string) $texte, 'UTF-8');
+        return strtr($texte, ['é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ï' => 'i',
+                              'ô' => 'o', 'ö' => 'o', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'œ' => 'oe']);
+    }
+
+    public const MOTS_IGNORES = ['avec', 'dans', 'pour', 'plus', 'sont', 'cette', 'depuis', 'quelques', 'certaines', 'certains',
+        'feuille', 'feuilles', 'plant', 'plants', 'plante', 'plantes', 'parcelle', 'apres', 'avant', 'tres', 'beaucoup',
+        'comme', 'encore', 'toute', 'toutes', 'tous', 'leur', 'leurs', 'aussi', 'jours', 'semaine', 'rang'];
+
+    private function motsImportants($texte)
+    {
+        $mots = [];
+        foreach (preg_split('/[^a-z]+/', $texte, -1, PREG_SPLIT_NO_EMPTY) as $mot) {
+            if (strlen($mot) >= 4 && !in_array($mot, self::MOTS_IGNORES, true)) {
+                $mots[] = strlen($mot) > 6 ? substr($mot, 0, 6) : $mot;
+            }
+        }
+        return array_values(array_unique($mots));
+    }
+
+    public function listeMaladiesAvecTraitements()
+    {
+        $db = config::getConnexion();
+        try {
+            $req = $db->query(
+                'SELECT m.id, m.nom, m.type_cause, m.symptomes, m.description,
+                        t.libelle AS traitement, t.type AS type_traitement, t.precautions
+                 FROM maladies m
+                 LEFT JOIN traitements t ON t.maladie_id = m.id
+                 WHERE m.actif = 1
+                 ORDER BY m.id, t.id'
+            );
+            $maladies = [];
+            foreach ($req->fetchAll() as $l) {
+                $id = (int) $l['id'];
+                if (!isset($maladies[$id])) {
+                    $maladies[$id] = ['id' => $id, 'nom' => $l['nom'], 'type_cause' => $l['type_cause'],
+                        'symptomes' => $l['symptomes'], 'description' => $l['description'], 'traitements' => []];
+                }
+                if ($l['traitement'] !== null) {
+                    $maladies[$id]['traitements'][] = ['libelle' => $l['traitement'], 'type' => $l['type_traitement'], 'precautions' => $l['precautions']];
+                }
+            }
+            return $maladies;
+        } catch (PDOException $e) {
+            $this->erreurBD($e);
+        }
+    }
+
+    public function prediagnostic(array $obs)
+    {
+        $symptomes = $this->symptomesEnTableau($obs['symptomes']);
+        $description = $this->normaliser($obs['description']);
+        $culture = $this->normaliser(trim($obs['culture']));
+        $motsDescription = $this->motsImportants($description);
+        $toutesCultures = array_map(fn($c) => $this->normaliser($c['nom']), $this->listeCultures());
+
+        $resultats = [];
+        foreach ($this->listeMaladiesAvecTraitements() as $m) {
+            $texteMaladie = $this->normaliser($m['nom'] . ' ' . $m['symptomes'] . ' ' . $m['description']);
+            $score = 0;
+            $raisons = [];
+            foreach ($symptomes as $code) {
+                foreach (self::MOTS_CLES_SYMPTOMES[$code] ?? [] as $mot) {
+                    if (str_contains($texteMaladie, $mot)) {
+                        $score += 2;
+                        $raisons[] = Observation::SYMPTOMES[$code];
+                        break;
+                    }
+                }
+            }
+            if ($score === 0) {
+                continue;
+            }
+            $culturesCitees = array_filter($toutesCultures, fn($c) => preg_match('/\b' . preg_quote($c, '/') . 's?\b/u', $texteMaladie));
+            if ($culturesCitees && !in_array($culture, $culturesCitees, true)) {
+                continue;
+            }
+            if ($culturesCitees) {
+                $score += 2;
+                $raisons[] = 'culture concernée : ' . $obs['culture'];
+            }
+            $communs = [];
+            foreach ($motsDescription as $mot) {
+                if (str_contains($texteMaladie, $mot) && count($communs) < 3) {
+                    $communs[] = $mot;
+                }
+            }
+            if ($communs) {
+                $score += count($communs);
+                $raisons[] = 'description proche (' . implode(', ', $communs) . '…)';
+            }
+            $m['score'] = $score;
+            $m['raisons'] = array_values(array_unique($raisons));
+            $resultats[] = $m;
+        }
+
+        usort($resultats, fn($a, $b) => $b['score'] <=> $a['score']);
+        $resultats = array_slice($resultats, 0, 3);
+        $total = array_sum(array_column($resultats, 'score'));
+        foreach ($resultats as $i => $r) {
+            $resultats[$i]['pourcentage'] = $total > 0 ? (int) round(100 * $r['score'] / $total) : 0;
+        }
+
+        $urgente = count(array_intersect($symptomes, self::SYMPTOMES_URGENTS)) > 0 || count($symptomes) >= 3;
+        return ['maladies' => $resultats, 'priorite' => $urgente ? 'urgente' : 'normale'];
+    }
+
     private function erreurBD(PDOException $e)
     {
         error_log('[observations] ' . $e->getMessage());
@@ -301,6 +426,7 @@ class ObservationC extends BaseController
             'title' => 'Observation du ' . date('d/m/Y', strtotime($obs['date_observation'])), 'space' => 'farmer',
             'obs' => $obs, 'conseils' => $conseils, 'taux' => $taux, 'eprouves' => $cc->conseilsEprouves(),
             'modifiable' => $this->estModifiable($obs), 'delaiRetour' => ConseilC::DELAI_RETOUR_JOURS,
+            'prediag' => $this->prediagnostic($obs),
         ], 'app');
     }
 
@@ -426,6 +552,7 @@ class ObservationC extends BaseController
             'obs' => $obs, 'conseils' => $conseils, 'eprouves' => $cc->conseilsEprouves(),
             'peutConseiller' => $cc->peutConseiller($obs, self::currentUserId()) === null,
             'raisonRefus' => $cc->peutConseiller($obs, self::currentUserId()), 'draft' => $draft,
+            'prediag' => $this->prediagnostic($obs),
         ], 'app');
     }
 
@@ -461,6 +588,7 @@ class ObservationC extends BaseController
             'title' => 'Observation #' . (int) $obs['id'], 'space' => 'admin',
             'obs' => $obs, 'conseils' => $cc->listeConseils($obs['id']), 'eprouves' => $cc->conseilsEprouves(),
             'peutConseiller' => $refus === null, 'raisonRefus' => $refus, 'draft' => $draft,
+            'prediag' => $this->prediagnostic($obs),
         ], 'app');
     }
 

@@ -37,6 +37,7 @@ return [
         ['expert_requests', 'Demandes des agriculteurs', 'inbox'],
         ['expert_history', 'Historique des interventions', 'history'],
         ['expert_observations', 'Observations des cultures', 'sprout'],
+        ['mes_conseils', 'Mes conseils', 'chat'],
         ['expert_efficacite', 'Efficacité de mes conseils', 'star'],
         ['diagnostics_spec', 'Diagnostics à valider', 'scan'],
         ['agri_data', 'Agriculteurs & exploitations', 'farm'],
