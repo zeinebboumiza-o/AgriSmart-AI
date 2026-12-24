@@ -8,8 +8,10 @@ require_once __DIR__ . '/../models/Irrigation.php';
 /** Module M2 : parcelles de l'agriculteur et association Parcelle ↔ ParcelleCulture ↔ Culture. */
 class ParcelleC extends BaseController
 {
+    // 9addeh men parcelle todhher fi kol page: 10 wala 20 wala 50.
     private const PER_PAGE_CHOICES = [10, 20, 50];
     /** Colonnes triables : clé de l'URL => colonne SQL (liste fermée, aucune saisie n'entre dans ORDER BY). */
+    // El colonnes elli najmou nrattbou bihom kahaw, bech 7ad ma ynajem ydakhel 7aja men 3andou fel ORDER BY.
     private const SORTS = [
         'nom' => 'p.nom', 'exploitation' => 'e.nom', 'surface' => 'p.surface_ha', 'sol' => 'CAST(p.type_sol AS CHAR)',
         'methode' => 'CAST(p.methode_irrigation AS CHAR)', 'cultures' => 'nb_cultures', 'statut' => 'CAST(p.statut AS CHAR)',
@@ -21,6 +23,7 @@ class ParcelleC extends BaseController
 
     /* ---------- Parcelles ---------- */
 
+    // El page mta3 liste el parcelles: recherche avancée + tri + pagination + statistiques mta3 el surface.
     public function index(): void
     {
         $exploitations = $this->exploitations();
@@ -29,14 +32,17 @@ class ParcelleC extends BaseController
         [$where, $p] = $this->buildWhere($f);
 
         // Statistiques calculées sur toutes les parcelles filtrées (pas seulement la page affichée).
+        // Ne7sbou el 3dad wel surfaces mta3 el parcelles el kol elli tal3ou fel recherche, mouch ken elli fel page hedhi.
         $st = $this->db->prepare('SELECT COUNT(*) AS total, COALESCE(SUM(x.surface_ha),0) AS surface, COALESCE(SUM(x.surface_cultivee),0) AS cultivee
             FROM (' . self::SELECT . " $where) x");
         $st->execute($p);
         $stats = $st->fetch();
         $total = (int) $stats['total'];
 
+        // 9addeh men page = el parcelles el kol ÷ 9addeh n7ottou fel page.
         $pages = max(1, (int) ceil($total / $f['per']));
         $page = min($f['page'], $pages);
+        // El tri: el colonne elli khtarneha, w ba3d el sens (ASC mel sghir lel kbir, DESC mel kbir lel sghir).
         $col = self::SORTS[$f['sort']];
         $dir = $f['dir'] === 'desc' ? 'DESC' : 'ASC';
         $st = $this->db->prepare(self::SELECT . " $where ORDER BY $col $dir, p.id ASC LIMIT " . (int) $f['per'] . ' OFFSET ' . (($page - 1) * $f['per']));
@@ -51,6 +57,7 @@ class ParcelleC extends BaseController
     }
 
     /** Exporte en CSV (Excel) toutes les parcelles correspondant aux filtres et au tri de la liste. */
+    // Thabbat el liste fi fichier CSV yet7all bel Excel, b nafs el filtres w nafs el tri.
     public function export(): void
     {
         $f = $this->readFilters($_GET, array_column($this->exploitations(), 'id'), array_column($this->culturesUtilisees(), 'id'));
@@ -61,6 +68,7 @@ class ParcelleC extends BaseController
         $parcelles = array_map(fn(array $r) => Parcelle::fromArray($r), $st->fetchAll());
         $cultures = $this->nomsCulturesParParcelle();
 
+        // N9oulou lel navigateur rahou hedha fichier yethabbat, mouch page.
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="parcelles_' . date('Y-m-d') . '.csv"');
         // Un texte commençant par = + - @ serait exécuté comme une formule par Excel : on le neutralise avec une apostrophe.
@@ -70,6 +78,7 @@ class ParcelleC extends BaseController
         fwrite($out, "\xEF\xBB\xBF"); // Marque UTF-8 : Excel affiche correctement les accents.
         fputcsv($out, ['Parcelle', 'Exploitation', 'Surface (ha)', 'Surface cultivée (ha)', 'Surface libre (ha)', 'Type de sol', 'Source d\'eau',
             'Méthode d\'irrigation', 'Cultures en cours', 'Statut'], ';', '"', '');
+        // Kol parcelle 3andha ligne fel fichier.
         foreach ($parcelles as $x) {
             fputcsv($out, [$texte($x->getNom()), $texte($x->getExploitationNom()), $nombre($x->getSurfaceHa()), $nombre($x->getSurfaceCultivee()),
                 $nombre($x->getSurfaceLibre()), $x->getTypeSolLabel(), $x->getSourceEauLabel(), $x->getMethodeLabel(),
@@ -80,6 +89,7 @@ class ParcelleC extends BaseController
     }
 
     /** Noms des cultures en cours, regroupés par parcelle (jointure Parcelle ↔ ParcelleCulture ↔ Culture). */
+    // Asemi el cultures elli mazrou3in tawa fi kol parcelle (bel jointure).
     private function nomsCulturesParParcelle(): array
     {
         $st = $this->db->prepare(
@@ -92,6 +102,7 @@ class ParcelleC extends BaseController
     }
 
     /** Lit les filtres de l'URL : toute valeur inconnue est ignorée. */
+    // Ta9ra el filtres mel URL, w ay 7aja ma ta3refhech ma tekhouhech.
     private function readFilters(array $g, array $exploitationIds, array $cultureIds): array
     {
         $s = fn($k) => is_string($g[$k] ?? null) ? trim($g[$k]) : '';
@@ -121,8 +132,10 @@ class ParcelleC extends BaseController
     }
 
     /** Construit le WHERE (requête préparée) à partir des filtres validés. */
+    // Trakkeb el WHERE 3la 7sab el filtres. El valeurs yet3addew b prepare/execute bech ne7miw rwe7na mel SQL injection.
     private function buildWhere(array $f): array
     {
+        // Kol felleh ychouf ken el parcelles mta3ou.
         $c = ['e.user_id = :u'];
         $p = ['u' => self::currentUserId()];
         if ($f['q'] !== '') {
@@ -136,10 +149,12 @@ class ParcelleC extends BaseController
         }
         if ($f['smin'] !== '') { $c[] = 'p.surface_ha >= :smin'; $p['smin'] = $f['smin']; }
         if ($f['smax'] !== '') { $c[] = 'p.surface_ha <= :smax'; $p['smax'] = $f['smax']; }
+        // El parcelles elli mazrou3a fihom el culture hedhi tawa (bel table de jointure parcelle_cultures).
         if ($f['culture'] !== '') {
             $c[] = 'EXISTS (SELECT 1 FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.culture_id = :culture AND pc.statut = \'en_cours\')';
             $p['culture'] = $f['culture'];
         }
+        // El parcelles elli mazelet fihom blasa fergha: el surface el kol akber mel surface cultivée.
         if ($f['libre'] === '1') {
             $c[] = 'p.surface_ha > (SELECT COALESCE(SUM(pc.surface_ha),0) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\')';
         }
@@ -147,6 +162,7 @@ class ParcelleC extends BaseController
     }
 
     /** Filtres à conserver dans les liens de tri et de pagination. */
+    // Tkhalli el filtres fi blasethom ki na3mlou tri wala nbaddlou el page.
     private function queryParams(array $f): array
     {
         unset($f['page']);
@@ -156,6 +172,7 @@ class ParcelleC extends BaseController
     }
 
     /** Cultures en cours sur les parcelles de l'agriculteur (jointure Parcelle ↔ ParcelleCulture ↔ Culture), pour le filtre. */
+    // El cultures elli 3and el felleh tawa, bech n3ammrou bihom el liste mta3 el filtre (jointure Parcelle ↔ ParcelleCulture ↔ Culture).
     private function culturesUtilisees(): array
     {
         $st = $this->db->prepare(
@@ -208,9 +225,11 @@ class ParcelleC extends BaseController
                     'INSERT INTO parcelles (exploitation_id, nom, surface_ha, type_sol, source_eau, methode_irrigation, latitude, longitude, statut)
                      VALUES (:e,:n,:s,:t,:w,:m,:la,:lo,:st)'
                 )->execute($this->params($old));
+                // Nekhdhou el id mta3 el parcelle 9bal audit(), 5ater audit() tzid ligne okhra wel id yetbaddel (hedha 3lech kenet totla3 404).
+                $id = (int) $this->db->lastInsertId(); // À lire avant audit(), qui insère aussi une ligne.
                 $this->audit('parcelle_create', $old['nom']);
                 flash('success', 'Parcelle « ' . $old['nom'] . ' » ajoutée.');
-                redirect('parcelle_show', ['id' => (int) $this->db->lastInsertId()]);
+                redirect('parcelle_show', ['id' => $id]);
             }
         }
         $this->form(null, $old, $errors);
@@ -283,7 +302,7 @@ class ParcelleC extends BaseController
         $errors = [];
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $old = $this->postedPc($_POST);
-            $errors = $this->csrfOk($_POST) ? $this->validatePc($old, $parcelle, $pc->getId()) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
+            $errors = $this->csrfOk($_POST) ? $this->validatePc($old, $parcelle, $pc->getId(), $pc->getCultureId()) : ['Jeton de sécurité invalide. Veuillez réessayer.'];
             if (!$errors) {
                 $this->db->prepare(
                     'UPDATE parcelle_cultures SET culture_id=:c, surface_ha=:s, date_semis=:d, date_recolte_prevue=:r, stade=:st, statut=:su WHERE id=:id'
@@ -365,8 +384,11 @@ class ParcelleC extends BaseController
 
     private function pcForm(Parcelle $parcelle, ?ParcelleCulture $pc, array $old, array $errors): void
     {
-        $cultures = array_map(fn(array $r) => Culture::fromArray($r),
-            $this->db->query('SELECT * FROM cultures WHERE actif = 1 ORDER BY nom')->fetchAll());
+        // Cultures actives + celle déjà installée sur la parcelle, même si l'admin l'a désactivée depuis.
+        // El cultures actives + el culture elli deja fel parcelle, 7atta ken el admin désactivaha.
+        $st = $this->db->prepare('SELECT * FROM cultures WHERE actif = 1 OR id = :id ORDER BY nom');
+        $st->execute(['id' => $pc ? $pc->getCultureId() : 0]);
+        $cultures = array_map(fn(array $r) => Culture::fromArray($r), $st->fetchAll());
         $this->render('parcelles/culture_form', [
             'title' => $pc ? 'Modifier la culture' : 'Associer une culture', 'space' => 'farmer',
             'parcelle' => $parcelle, 'pc' => $pc, 'old' => $old, 'errors' => $errors, 'cultures' => $cultures,
@@ -431,11 +453,13 @@ class ParcelleC extends BaseController
         return $x && $x->format('Y-m-d') === $d;
     }
 
-    private function validatePc(array $d, Parcelle $parcelle, int $selfId): array
+    private function validatePc(array $d, Parcelle $parcelle, int $selfId, int $cultureActuelle = 0): array
     {
         $e = [];
-        $st = $this->db->prepare('SELECT COUNT(*) FROM cultures WHERE id = :id AND actif = 1');
-        $st->execute(['id' => (int) $d['culture_id']]);
+        // Une culture désactivée est refusée, sauf si elle est déjà installée ici (pour pouvoir la marquer « récoltée »).
+        // Culture désactivée ma tet9belch, ken ma ykounch deja mazrou3a houni (bech najmou n7ottouha « récoltée »).
+        $st = $this->db->prepare('SELECT COUNT(*) FROM cultures WHERE id = :id AND (actif = 1 OR id = :actuelle)');
+        $st->execute(['id' => (int) $d['culture_id'], 'actuelle' => $cultureActuelle]);
         if (!(int) $st->fetchColumn()) { $e[] = 'Veuillez choisir une culture du catalogue.'; }
         if (!is_numeric($d['surface_ha']) || (float) $d['surface_ha'] <= 0) { $e[] = 'La surface cultivée doit être un nombre positif.'; }
         if (!$this->validDate($d['date_semis'])) { $e[] = 'Date de semis invalide.'; }

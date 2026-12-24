@@ -1,15 +1,18 @@
 <?php
 $f = $filters;
+// El lien mta3 el tri fi esm el colonne: ki t3awed tenzel 3lih yet9leb el tri (▲ ▼).
 $th = function (string $key, string $label) use ($f, $query) {
     $active = $f['sort'] === $key;
     $dir = $active && $f['dir'] === 'asc' ? 'desc' : 'asc';
     $arrow = $active ? ($f['dir'] === 'asc' ? ' ▲' : ' ▼') : '';
     return '<th><a class="sort" href="' . e(list_url('parcelles', $query, ['sort' => $key, 'dir' => $dir, 'page' => null])) . '">' . e($label) . $arrow . '</a></th>';
 };
+// Ken famma filtre avancé mesta3mel, nkhalliw « Filtres avancés » ma7loula.
 $advanced = $f['sol'] !== '' || $f['eau'] !== '' || $f['methode'] !== '' || $f['smin'] !== '' || $f['smax'] !== '' || $f['libre'] !== '';
 $filtre = $advanced || $f['q'] !== '' || $f['statut'] !== '' || $f['exploitation'] !== '' || $f['culture'] !== '';
 $libre = max(0, $surface - $cultivee);
 ?>
+<?php /* El cartes mta3 el statistiques: surface totale, cultivée w libre. */ ?>
 <div class="kpis stagger">
   <div class="kpi"><div class="kpi-top"><span class="kpi-label">Surface totale</span></div><div class="kpi-value"><?= e(num_fr($surface, 2)) ?> ha</div><div class="kpi-foot"><?= (int) $total ?> parcelle<?= $total > 1 ? 's' : '' ?><?= $filtre ? ' (selon les filtres)' : '' ?></div></div>
   <div class="kpi tone-gold"><div class="kpi-top"><span class="kpi-label">Surface cultivée</span></div><div class="kpi-value"><?= e(num_fr($cultivee, 2)) ?> ha</div><div class="kpi-foot"><?= $surface > 0 ? (int) round($cultivee / $surface * 100) : 0 ?> % de la surface</div></div>
@@ -20,6 +23,7 @@ $libre = max(0, $surface - $cultivee);
   <span><?php if ($total > 0): ?><a class="btn btn-outline btn-sm" href="<?= e(list_url('parcelles_export', $query)) ?>"><svg class="ico"><use href="#i-report"/></svg>Exporter (Excel)</a><?php endif; ?>
     <a class="btn btn-primary btn-sm" href="<?= e(url('parcelle_create')) ?>"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle parcelle</a></span>
 </div>
+<?php /* El formulaire mta3 el recherche: yab3ath el filtres fel URL (GET). */ ?>
 <form class="card filters" method="GET" action="<?= e(url('parcelles')) ?>">
   <input type="hidden" name="action" value="parcelles">
   <div class="filter-row">
@@ -28,6 +32,7 @@ $libre = max(0, $surface - $cultivee);
     <div><label for="culture">Culture en cours</label><select id="culture" name="culture"><option value="">Toutes</option><?php $opts = array_column($cultures, 'nom', 'id'); $sel = $f['culture']; require __DIR__ . '/../partials/m2_select.php'; ?></select></div>
     <div><label for="statut">Statut</label><select id="statut" name="statut"><option value="">Tous</option><?php $opts = Parcelle::STATUTS; $sel = $f['statut']; require __DIR__ . '/../partials/m2_select.php'; ?></select></div>
   </div>
+  <?php /* El filtres avancés: sol, source d'eau, méthode d'irrigation w surface. */ ?>
   <details class="more" <?= $advanced ? 'open' : '' ?>>
     <summary>Filtres avancés</summary>
     <div class="filter-row">
@@ -46,6 +51,7 @@ $libre = max(0, $surface - $cultivee);
     <a class="btn btn-ghost btn-sm" href="<?= e(url('parcelles')) ?>">Réinitialiser</a>
   </div>
 </form>
+<?php /* El tableau mta3 el parcelles: enzel 3la esm el colonne bech tetratteb el liste. */ ?>
 <div class="card"><div class="table-wrap">
   <table class="users-table">
     <thead><tr><?= $th('nom', 'Parcelle') ?><?= $th('exploitation', 'Exploitation') ?><?= $th('surface', 'Surface') ?><?= $th('sol', 'Sol') ?><?= $th('methode', 'Irrigation') ?><?= $th('cultures', 'Cultures') ?><?= $th('statut', 'Statut') ?><th class="right">Actions</th></tr></thead>
