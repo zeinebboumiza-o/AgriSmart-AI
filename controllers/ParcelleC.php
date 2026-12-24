@@ -8,7 +8,12 @@ require_once __DIR__ . '/../models/Irrigation.php';
 /** Module M2 : parcelles de l'agriculteur et association Parcelle ↔ ParcelleCulture ↔ Culture. */
 class ParcelleC extends BaseController
 {
-    private const PER = 10;
+    private const PER_PAGE_CHOICES = [10, 20, 50];
+    /** Colonnes triables : clé de l'URL => colonne SQL (liste fermée, aucune saisie n'entre dans ORDER BY). */
+    private const SORTS = [
+        'nom' => 'p.nom', 'exploitation' => 'e.nom', 'surface' => 'p.surface_ha', 'sol' => 'CAST(p.type_sol AS CHAR)',
+        'methode' => 'CAST(p.methode_irrigation AS CHAR)', 'cultures' => 'nb_cultures', 'statut' => 'CAST(p.statut AS CHAR)',
+    ];
     private const SELECT = 'SELECT p.*, e.nom AS exploitation_nom,
         (SELECT COUNT(*) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\') AS nb_cultures,
         (SELECT COALESCE(SUM(pc.surface_ha),0) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\') AS surface_cultivee
@@ -18,32 +23,107 @@ class ParcelleC extends BaseController
 
     public function index(): void
     {
-        $q = is_string($_GET['q'] ?? null) ? substr(trim($_GET['q']), 0, 100) : '';
-        $statut = is_string($_GET['statut'] ?? null) && isset(Parcelle::STATUTS[$_GET['statut']]) ? $_GET['statut'] : '';
-        $c = ['e.user_id = :u'];
-        $p = ['u' => self::currentUserId()];
-        if ($q !== '') {
-            $c[] = 'p.nom LIKE :q';
-            $p['q'] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-        }
-        if ($statut !== '') {
-            $c[] = 'p.statut = :s';
-            $p['s'] = $statut;
-        }
-        $where = 'WHERE ' . implode(' AND ', $c);
-        $st = $this->db->prepare("SELECT COUNT(*) FROM parcelles p JOIN exploitations e ON e.id = p.exploitation_id $where");
+        $exploitations = $this->exploitations();
+        $cultures = $this->culturesUtilisees();
+        $f = $this->readFilters($_GET, array_column($exploitations, 'id'), array_column($cultures, 'id'));
+        [$where, $p] = $this->buildWhere($f);
+
+        // Statistiques calculées sur toutes les parcelles filtrées (pas seulement la page affichée).
+        $st = $this->db->prepare('SELECT COUNT(*) AS total, COALESCE(SUM(x.surface_ha),0) AS surface, COALESCE(SUM(x.surface_cultivee),0) AS cultivee
+            FROM (' . self::SELECT . " $where) x");
         $st->execute($p);
-        $total = (int) $st->fetchColumn();
-        $pages = max(1, (int) ceil($total / self::PER));
-        $page = min(max(1, (int) ($_GET['page'] ?? 1)), $pages);
-        $st = $this->db->prepare(self::SELECT . " $where ORDER BY p.nom ASC LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER));
+        $stats = $st->fetch();
+        $total = (int) $stats['total'];
+
+        $pages = max(1, (int) ceil($total / $f['per']));
+        $page = min($f['page'], $pages);
+        $col = self::SORTS[$f['sort']];
+        $dir = $f['dir'] === 'desc' ? 'DESC' : 'ASC';
+        $st = $this->db->prepare(self::SELECT . " $where ORDER BY $col $dir, p.id ASC LIMIT " . (int) $f['per'] . ' OFFSET ' . (($page - 1) * $f['per']));
         $st->execute($p);
         $this->render('parcelles/index', [
             'title' => 'Mes parcelles', 'space' => 'farmer',
             'items' => array_map(fn(array $r) => Parcelle::fromArray($r), $st->fetchAll()),
-            'total' => $total, 'page' => $page, 'pages' => $pages,
-            'q' => $q, 'statut' => $statut, 'query' => array_filter(['q' => $q, 'statut' => $statut]),
+            'total' => $total, 'surface' => (float) $stats['surface'], 'cultivee' => (float) $stats['cultivee'],
+            'page' => $page, 'pages' => $pages, 'filters' => $f, 'perChoices' => self::PER_PAGE_CHOICES,
+            'exploitations' => $exploitations, 'cultures' => $cultures, 'query' => $this->queryParams($f),
         ], 'app');
+    }
+
+    /** Lit les filtres de l'URL : toute valeur inconnue est ignorée. */
+    private function readFilters(array $g, array $exploitationIds, array $cultureIds): array
+    {
+        $s = fn($k) => is_string($g[$k] ?? null) ? trim($g[$k]) : '';
+        $choix = fn($k, array $liste) => isset($liste[$s($k)]) ? $s($k) : '';
+        $id = fn($k, array $ids) => in_array((int) $s($k), array_map('intval', $ids), true) ? (string) (int) $s($k) : '';
+        $nombre = function ($k) use ($s) {
+            $v = str_replace(',', '.', $s($k));
+            return is_numeric($v) && (float) $v >= 0 ? $v : '';
+        };
+        $per = (int) $s('per');
+        return [
+            'q' => mb_substr($s('q'), 0, 100),
+            'statut' => $choix('statut', Parcelle::STATUTS),
+            'exploitation' => $id('exploitation', $exploitationIds),
+            'culture' => $id('culture', $cultureIds),
+            'sol' => $choix('sol', Parcelle::TYPES_SOL),
+            'eau' => $choix('eau', Parcelle::SOURCES_EAU),
+            'methode' => $choix('methode', Parcelle::METHODES),
+            'smin' => $nombre('smin'),
+            'smax' => $nombre('smax'),
+            'libre' => $s('libre') === '1' ? '1' : '',
+            'sort' => isset(self::SORTS[$s('sort')]) ? $s('sort') : 'nom',
+            'dir' => $s('dir') === 'desc' ? 'desc' : 'asc',
+            'per' => in_array($per, self::PER_PAGE_CHOICES, true) ? $per : 10,
+            'page' => max(1, (int) $s('page')),
+        ];
+    }
+
+    /** Construit le WHERE (requête préparée) à partir des filtres validés. */
+    private function buildWhere(array $f): array
+    {
+        $c = ['e.user_id = :u'];
+        $p = ['u' => self::currentUserId()];
+        if ($f['q'] !== '') {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $f['q']) . '%';
+            $c[] = '(p.nom LIKE :q1 OR e.nom LIKE :q2)';
+            $p += ['q1' => $like, 'q2' => $like];
+        }
+        $colonnes = ['statut' => 'p.statut', 'exploitation' => 'p.exploitation_id', 'sol' => 'p.type_sol', 'eau' => 'p.source_eau', 'methode' => 'p.methode_irrigation'];
+        foreach ($colonnes as $k => $col) {
+            if ($f[$k] !== '') { $c[] = "$col = :$k"; $p[$k] = $f[$k]; }
+        }
+        if ($f['smin'] !== '') { $c[] = 'p.surface_ha >= :smin'; $p['smin'] = $f['smin']; }
+        if ($f['smax'] !== '') { $c[] = 'p.surface_ha <= :smax'; $p['smax'] = $f['smax']; }
+        if ($f['culture'] !== '') {
+            $c[] = 'EXISTS (SELECT 1 FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.culture_id = :culture AND pc.statut = \'en_cours\')';
+            $p['culture'] = $f['culture'];
+        }
+        if ($f['libre'] === '1') {
+            $c[] = 'p.surface_ha > (SELECT COALESCE(SUM(pc.surface_ha),0) FROM parcelle_cultures pc WHERE pc.parcelle_id = p.id AND pc.statut = \'en_cours\')';
+        }
+        return ['WHERE ' . implode(' AND ', $c), $p];
+    }
+
+    /** Filtres à conserver dans les liens de tri et de pagination. */
+    private function queryParams(array $f): array
+    {
+        unset($f['page']);
+        if ($f['sort'] === 'nom' && $f['dir'] === 'asc') { unset($f['sort'], $f['dir']); }
+        if ($f['per'] === 10) { unset($f['per']); }
+        return array_filter($f, fn($v) => $v !== '');
+    }
+
+    /** Cultures en cours sur les parcelles de l'agriculteur (jointure Parcelle ↔ ParcelleCulture ↔ Culture), pour le filtre. */
+    private function culturesUtilisees(): array
+    {
+        $st = $this->db->prepare(
+            'SELECT DISTINCT c.id, c.nom FROM cultures c JOIN parcelle_cultures pc ON pc.culture_id = c.id
+             JOIN parcelles p ON p.id = pc.parcelle_id JOIN exploitations e ON e.id = p.exploitation_id
+             WHERE e.user_id = :u AND pc.statut = \'en_cours\' ORDER BY c.nom'
+        );
+        $st->execute(['u' => self::currentUserId()]);
+        return $st->fetchAll();
     }
 
     public function show(): void
