@@ -17,7 +17,8 @@ $libre = max(0, $surface - $cultivee);
 </div>
 <div class="toolbar">
   <p class="muted"><b><?= (int) $total ?></b> parcelle<?= $total > 1 ? 's' : '' ?><?= $filtre ? ' correspondant aux critères' : '' ?></p>
-  <a class="btn btn-primary btn-sm" href="<?= e(url('parcelle_create')) ?>"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle parcelle</a>
+  <span><?php if ($total > 0): ?><a class="btn btn-outline btn-sm" href="<?= e(list_url('parcelles_export', $query)) ?>"><svg class="ico"><use href="#i-report"/></svg>Exporter (Excel)</a><?php endif; ?>
+    <a class="btn btn-primary btn-sm" href="<?= e(url('parcelle_create')) ?>"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle parcelle</a></span>
 </div>
 <form class="card filters" method="GET" action="<?= e(url('parcelles')) ?>">
   <input type="hidden" name="action" value="parcelles">

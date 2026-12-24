@@ -85,6 +85,7 @@ return [
 
     // Module M2 « Parcelles, cultures & irrigation » (Hamza Dridi) : Parcelle ↔ ParcelleCulture ↔ Culture
     'parcelles'                => ['ParcelleC', 'index', 'perm:parcelles.manage_own'],
+    'parcelles_export'         => ['ParcelleC', 'export', 'perm:parcelles.manage_own'],
     'parcelle_show'            => ['ParcelleC', 'show', 'perm:parcelles.manage_own'],
     'parcelle_create'          => ['ParcelleC', 'create', 'perm:parcelles.manage_own'],
     'parcelle_edit'            => ['ParcelleC', 'edit', 'perm:parcelles.manage_own'],

@@ -50,6 +50,47 @@ class ParcelleC extends BaseController
         ], 'app');
     }
 
+    /** Exporte en CSV (Excel) toutes les parcelles correspondant aux filtres et au tri de la liste. */
+    public function export(): void
+    {
+        $f = $this->readFilters($_GET, array_column($this->exploitations(), 'id'), array_column($this->culturesUtilisees(), 'id'));
+        [$where, $p] = $this->buildWhere($f);
+        $dir = $f['dir'] === 'desc' ? 'DESC' : 'ASC';
+        $st = $this->db->prepare(self::SELECT . " $where ORDER BY " . self::SORTS[$f['sort']] . " $dir, p.id ASC");
+        $st->execute($p);
+        $parcelles = array_map(fn(array $r) => Parcelle::fromArray($r), $st->fetchAll());
+        $cultures = $this->nomsCulturesParParcelle();
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="parcelles_' . date('Y-m-d') . '.csv"');
+        // Un texte commençant par = + - @ serait exécuté comme une formule par Excel : on le neutralise avec une apostrophe.
+        $texte = fn(string $v) => preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
+        $nombre = fn(float $v) => number_format($v, 2, ',', '');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF"); // Marque UTF-8 : Excel affiche correctement les accents.
+        fputcsv($out, ['Parcelle', 'Exploitation', 'Surface (ha)', 'Surface cultivée (ha)', 'Surface libre (ha)', 'Type de sol', 'Source d\'eau',
+            'Méthode d\'irrigation', 'Cultures en cours', 'Statut'], ';', '"', '');
+        foreach ($parcelles as $x) {
+            fputcsv($out, [$texte($x->getNom()), $texte($x->getExploitationNom()), $nombre($x->getSurfaceHa()), $nombre($x->getSurfaceCultivee()),
+                $nombre($x->getSurfaceLibre()), $x->getTypeSolLabel(), $x->getSourceEauLabel(), $x->getMethodeLabel(),
+                $texte(implode(', ', $cultures[$x->getId()] ?? [])), $x->getStatutLabel()], ';', '"', '');
+        }
+        fclose($out);
+        exit;
+    }
+
+    /** Noms des cultures en cours, regroupés par parcelle (jointure Parcelle ↔ ParcelleCulture ↔ Culture). */
+    private function nomsCulturesParParcelle(): array
+    {
+        $st = $this->db->prepare(
+            'SELECT DISTINCT p.id, c.nom FROM parcelles p JOIN exploitations e ON e.id = p.exploitation_id
+             JOIN parcelle_cultures pc ON pc.parcelle_id = p.id JOIN cultures c ON c.id = pc.culture_id
+             WHERE e.user_id = :u AND pc.statut = \'en_cours\' ORDER BY c.nom'
+        );
+        $st->execute(['u' => self::currentUserId()]);
+        return $st->fetchAll(PDO::FETCH_GROUP | PDO::FETCH_COLUMN);
+    }
+
     /** Lit les filtres de l'URL : toute valeur inconnue est ignorée. */
     private function readFilters(array $g, array $exploitationIds, array $cultureIds): array
     {
