@@ -1,77 +1,79 @@
-# AgriSmart AI (AgriSmartAI_FINAL)
+# 🌱 AgriSmart AI
 
-Plateforme de gestion agricole intelligente : projet Technologies Web 2A, équipe KEY UNIT.
-Cahier des charges complet : `docs/CAHIER_DES_CHARGES.md`.
+**Grow smarter. Decide better.**
 
-## Installation (XAMPP)
-1. Copier le dossier `AgriSmartAI_FINAL` dans `C:\xampp\htdocs\`.
-2. Démarrer **Apache** et **MySQL** dans XAMPP.
-3. phpMyAdmin > onglet **SQL** : exécuter `database/schema.sql`, puis `database/seed.sql`.
-   (Optionnel, pour tester la pagination : `database/seed_demo_users.sql` ajoute 30 comptes de démo.)
-   (Optionnel : `database/seed_demo_roles.sql` ajoute 2 exploitations à « karim » et le profil du spécialiste.)
-   **Base déjà installée avant cette mise à jour ?** Exécuter seulement `database/upgrade_roles.sql` (idempotent).
-   **Base installée avant la refonte UI ?** Exécuter aussi `database/upgrade_redesign.sql` (idempotent, ajoute la table `consultations`).
-   **Module « Suivi de la santé des cultures »** : base déjà installée → exécuter `database/upgrade_sante.sql` (remplace l'ancienne table `conseils`) ;
-   puis, pour la démo, `database/seed_demo_sante.sql` (parcelles, cultures, observations et conseils de « karim »).
-4. Ouvrir http://localhost/AgriSmartAI_FINAL/index.php
-   (si MySQL a un mot de passe : le renseigner dans `config/parametres.php`).
+AgriSmart AI is a web platform that helps farmers in Tunisia manage their whole farm in one place: plots, crops, water, crop health, field work, stocks and training.
 
-## Refonte UI (décembre 2026)
-Nouvelle direction artistique commune, connexion **par profil** (Agriculteur / Expert / Administrateur, rôle vérifié en base),
-inscription expert soumise à validation, espaces Admin et Expert à barre latérale, espace Agriculteur horizontal,
-module **Demandes & consultations**. Détail complet, fichier par fichier : `docs/REFONTE_UI.md`.
+Integrated Project, Web Technologies 2A, **ESPRIT School of Engineering**, 2026/2027. Team **KEY UNIT**.
 
-## Module « Suivi de la santé des cultures » (Observation 1—N Conseil)
-CRUD des observations (agriculteur, Front Office) et des conseils (expert), supervision et modération (admin, Back Office),
-validation JS + PHP, règles métier R1 à R15, et métier avancé **suivi de l'efficacité des conseils** (retour de l'agriculteur,
-réouverture automatique, taux d'efficacité, badge « conseil éprouvé »). Détail complet : `docs/MODULE_SANTE.md`.
+![AgriSmart AI home page](docs/screenshots/home.png)
 
-## Comptes de démonstration (mot de passe : `AgriSmart@2026`)
-Sur la page de connexion, choisir le profil correspondant au compte.
-| Rôle | E-mail |
+---
+
+## Who uses it?
+
+| User | What they can do |
 |---|---|
-| Administrateur | admin@agrismart.local |
-| Expert (spécialiste) | specialiste@agrismart.local |
-| Agriculteur | karim@agrismart.local |
-À changer avant toute mise en ligne.
+| 👨‍🌾 **Farmer** | Manage the farm, report crop problems, plan work, follow stocks, join trainings |
+| 🧑‍🔬 **Expert** | Answer farmers' crop problems with advice, receive consultation requests |
+| 🛠️ **Admin** | Manage users, validate experts, manage trainings, see reports |
 
-## Tests
-- `bash tests/run_tests.sh` : 34 contrôles (authentification, rôles, CSRF, injection SQL, XSS, sessions, reset de mot de passe, anti brute-force).
-- `bash tests/run_tests_m1.sh` : 68 contrôles de la gestion des utilisateurs (CRUD, profil, recherche, pagination, activation, garde-fous).
-- `bash tests/run_tests_roles.sh` : 72 contrôles des fonctions agriculteur et spécialiste (accès par rôle, CRUD exploitations, anti-IDOR, notifications, annuaire, profil pro, données agricoles).
-- `bash tests/run_tests_sante.sh` : module santé des cultures (CRUD Observation et Conseil, validation, règles R1-R15, retour et efficacité, Back Office).
-- `bash tests/run_tests_redesign.sh` : 92 contrôles de la refonte (profil à la connexion, inscription expert, cloisonnement des espaces, consultations, back office).
-Prérequis PHP : 8.1+ avec `pdo_mysql`.
+## The modules
 
-## Avancement
-Socle MVC + sécurité + authentification + 3 espaces + site public : **terminés et testés**.
-**Membre 1, Gestion des utilisateurs : terminé et testé** (5 tâches) :
-
-| # | Tâche | Où |
+| Module | In simple words | Made by |
 |---|---|---|
-| 1 | CRUD utilisateurs (admin) : créer, consulter, modifier, supprimer | `UserC` : `user_create`, `user_show`, `user_edit`, `user_delete` · `views/users/` |
-| 2 | Profils : profil personnel (tous rôles) + fiche détaillée d'un utilisateur (admin) | `ProfileC` (`profil`, `profil_password`) · `views/profile/`, `views/users/show.php` |
-| 3 | Recherche avancée : texte, rôle, statut, gouvernorat, période d'inscription, jamais connectés, tri par colonne | `UserC::index` · `views/users/index.php` |
-| 4 | Pagination (10/20/50 par page), filtres et tri conservés d'une page à l'autre | `views/partials/pagination.php` |
-| 5 | Activation / désactivation des comptes (éjection immédiate de la session) | `UserC::toggle` |
+| Users & farms | Create an account, log in, add your farms | Shahine Ettaieb |
+| Plots, crops & irrigation | Add plots, plant crops on them, record watering and its cost | Hamza Dridi |
+| Crop health | Report a sick crop, get an **AI pre-diagnosis**, receive advice from an expert | Zeineb Boumiza |
+| Field work | Plan activities, the resources they need, and the harvests | Ahmed Mokhtar Mhedhbi |
+| Stocks | Track seeds, fertilizers and other inputs, with **low-stock alerts** | Shahine Ettaieb |
+| Trainings | Find trainings that match your crops and register online | Nesrine Najjar |
 
-Garde-fous : dernier admin actif non supprimable/désactivable/rétrogradable, pas d'auto-suppression ni d'auto-désactivation, suppression et bascule en POST + CSRF uniquement, toutes les actions écrites dans `audit_log`.
+## How it all fits together
 
-### Fonctions par rôle (utilisateurs « métier »)
+Everything is linked to the **crop planted on a plot**.
 
-| Rôle | Fonction | Où |
-|---|---|---|
-| Agriculteur | CRUD de **ses** exploitations (recherche, filtre gouvernorat, tri, pagination, refus de suppression si parcelles) | `ExploitationC` · `views/exploitations/` |
-| Agriculteur | Annuaire des spécialistes (filtres spécialité, zone, disponibilité) | `SpecialistC::directory` · `views/specialists/directory.php` |
-| Agriculteur | Tableau de bord : mes exploitations + dernières notifications | `DashboardC::farmer` |
-| Spécialiste | Profil professionnel (spécialité, expérience, zone, disponibilité, présentation) | `SpecialistC::profile` · table `specialiste_profils` |
-| Spécialiste | Données agricoles en **lecture seule** (liste des agriculteurs, fiche avec exploitations ; aucun e-mail ni téléphone exposé) | `AgriDataC` · `views/agri_data/` |
-| Tous les rôles | Centre de notifications (lues / non lues, filtre par type, tout marquer lu, supprimer) ; la cloche mène à la page | `NotificationC` · `views/notifications/` |
+```
+Farm → Plot → Planted crop → Crop health (observations and advice)
+                           → Field work (activities and harvests)
+                           → Training recommendations
+Farm → Stocks
+```
 
-Sécurité appliquée à chaque fonction : accès par permission (`exploitations.manage_own`, `specialistes.view`, `specialiste.profile.edit`, `agri_data.view_all`) vérifié côté serveur, requêtes filtrées par propriétaire (anti-IDOR, 404 sur les objets d'autrui), POST + CSRF pour toute écriture, validation PHP complète + contrôle de saisie JavaScript (`form[data-validate]`), échappement `e()` en sortie, actions écrites dans `audit_log`.
+Example: Karim plants tomatoes on a plot. The tomatoes then appear automatically in the crop health form, in the field work forms and in his training recommendations.
 
-Modules M2 à M5 : **en cours** (voir §10 du cahier des charges).
+## AI pre-diagnosis
 
-## Honnêteté technique
-- Valeurs agronomiques, tarif de l'eau et seuils de stress hydrique : **hypothèses de démonstration** (colonne `statut_valeur`).
-- Diagnostic par photo : aucun modèle d'IA fourni ; le mode `demo` sera toujours étiqueté « valeurs fictives ».
+The farmer describes the symptoms of a sick crop. The platform compares them with **23 known diseases** and shows the 3 most likely ones, with a percentage and a first treatment. The expert then gives the final advice.
+
+## Built with
+
+PHP 8 (MVC, OOP, PDO) · MySQL · HTML · CSS · JavaScript · Chart.js · Git & GitHub
+
+Each module was developed on its own Git branch and merged into `main` with pull requests.
+
+## Run it on your computer (XAMPP)
+
+1. Copy the project folder into `C:\xampp\htdocs\`.
+2. Start **Apache** and **MySQL** in XAMPP.
+3. Open phpMyAdmin (http://localhost/phpmyadmin) and import these files, in this order:
+   1. `database/install.sql`
+   2. `database/demo_data.sql`
+   3. `database/seed_demo_travaux.sql`
+   4. `database/seed_demo_stocks.sql`
+   5. `database/upgrade_maladies_ia.sql`
+4. Open http://localhost/FOLDER_NAME/ in your browser.
+
+## Demo accounts
+
+Password for all accounts: `AgriSmart@2026`
+
+| Role | E-mail |
+|---|---|
+| Admin | admin@agrismart.local |
+| Expert | specialiste@agrismart.local |
+| Farmer | karim@agrismart.local |
+
+---
+
+*KEY UNIT · ESPRIT School of Engineering · 2026/2027*
